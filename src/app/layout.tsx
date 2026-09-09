@@ -21,10 +21,25 @@ const plexMono = IBM_Plex_Mono({
   weight: ["400", "500"],
 });
 
+function metadataBase(): URL {
+  const candidates = [
+    process.env.APP_ORIGIN?.replace(/\/$/, ""),
+    process.env.AUTH_URL?.replace(/\/$/, ""),
+    "http://localhost:3000",
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      return new URL(candidate);
+    } catch {
+      // Ignore invalid build-time env (e.g. placeholder) and try the next candidate.
+    }
+  }
+  return new URL("http://localhost:3000");
+}
+
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.APP_ORIGIN?.replace(/\/$/, "") || process.env.AUTH_URL?.replace(/\/$/, "") || "http://localhost:3000",
-  ),
+  metadataBase: metadataBase(),
   title: {
     default: "Vellum",
     template: "%s · Vellum",
