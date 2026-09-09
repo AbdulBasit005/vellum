@@ -1,0 +1,35 @@
+---
+description: Product visual system, tokens, Taste dials, and anti-slop
+globs: "**/*.{tsx,jsx,css}"
+alwaysApply: false
+---
+
+# Design system
+
+Establish tokens before many pages: type scale, spacing, color, semantic color, radius, shadow/elevation. Then buttons, inputs, selects, dialogs, dropdowns, tables, badges, cards, alerts, tabs, nav, breadcrumbs, tooltips, empty and loading states.
+
+Use tokens. Do not invent a new color, radius, or shadow per component.
+
+## Locked dials
+
+`DESIGN_VARIANCE: 3` · `MOTION_INTENSITY: 2` · `VISUAL_DENSITY: 8`
+
+Reference: Linear / Stripe Dashboard. Distinctive through hierarchy, type, and spacing — not decoration.
+
+## Product look
+
+Premium, professional, trustworthy, calm, efficient, business-focused.
+
+NEVER: gaming/crypto dashboards, generic AI SaaS, portfolio sites, purple gradients, glassmorphism, floating blobs, glowing borders, oversized type, meaningless animation, cards-and-shadows everywhere, huge heroes, 10 cards instead of a table.
+
+Information density is acceptable. Every visual element needs a reason.
+
+## Overrides
+
+- Taste: marketing/landing only. On product UI, use these dials.
+- `frontend-design`: use for craft and anti-slop. Ignore gradient meshes, grain, custom cursors, and experimental layouts in the app.
+- Existing UI: inspect first (`redesign-existing-projects`). Improve in place. Do not rebuild or swap the palette without cause.
+
+## Motion
+
+CSS `opacity` / `transform` only. Explicit properties. Honor `prefers-reduced-motion`. No GSAP unless requested.

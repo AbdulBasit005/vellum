@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f3efe6;
+  --paper-raised: #faf7f0;
+  --paper-sunken: #eae4d8;
+  --ink: #1c1914;
+  --ink-muted: #6a6358;
+  --ink-faint: #938c80;
+  --line: #ddd6c8;
+  --line-strong: #c9c0ae;
+  --seal: #2a4638;
+  --seal-hover: #1f352b;
+  --seal-soft: #dce6e0;
+  --danger: #8f2d2d;
+  --danger-soft: #f3d6d4;
+  --warning: #8a6a12;
+  --warning-soft: #f3e6c0;
+  --success: #2f6b4f;
+  --success-soft: #d7eadf;
+  --info: #2b4d6f;
+  --info-soft: #d7e3ee;
+  --shadow-ambient: 0 1px 2px rgb(28 25 20 / 0.06);
+  --shadow-direct: 0 8px 24px rgb(28 25 20 / 0.08);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --duration: 140ms;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-raised: var(--paper-raised);
+  --color-paper-sunken: var(--paper-sunken);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-seal: var(--seal);
+  --color-seal-hover: var(--seal-hover);
+  --color-seal-soft: var(--seal-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-plex-sans);
+  --font-serif: var(--font-source-serif);
+  --font-mono: var(--font-plex-mono);
+  --shadow-raised: var(--shadow-ambient), var(--shadow-direct);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+}
+
+html {
+  color-scheme: light;
+  min-height: 100dvh;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgb(42 70 56 / 0.16);
+}
+
+:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

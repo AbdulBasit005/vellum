@@ -1,0 +1,41 @@
+---
+description: Next.js, React boundaries, composition, and validation
+globs: "**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Frontend engineering
+
+## Next.js
+
+- Prefer Server Components. Use Server Actions or Route Handlers when they fit.
+- Add `"use client"` only for interactivity, and keep that island small.
+- Do not fetch the same data on both server and client.
+- Avoid unnecessary `useEffect`, `useState`, prop drilling, and global state.
+- Use URL state for filters, search, pagination, tabs, and sorting.
+
+## Components
+
+- Reusable, predictable, accessible, composable, and reasonably small.
+- Prefer composition and hooks over boolean-prop sprawl. See `vercel-composition-patterns` when APIs grow flags.
+- Do not build 2,000-line page files. Split by domain section.
+
+```tsx
+// NEVER — client boundary around a whole dashboard
+"use client"
+export function ContractsPage() { /* table + filters + fetch */ }
+
+// ALWAYS — server page, client only where needed
+export default async function ContractsPage({ searchParams }: Props) {
+  const data = await listContracts(searchParams)
+  return <ContractsTable data={data} />
+}
+```
+
+## Validation
+
+- Schema-validate at the boundary (forms, actions, route handlers).
+- Visible labels, correct `type` / `autocomplete` / `inputMode`.
+- Inline errors, focus the first invalid field, keep entered data.
+- Do not pre-disable submit. Disable only while the request is in flight.
+- Allow paste. Do not break password managers.

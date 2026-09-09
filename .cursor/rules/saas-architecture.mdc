@@ -1,0 +1,33 @@
+---
+description: Multi-tenancy, domain shape, contract safety, audit, PDF, email, and copy
+alwaysApply: true
+---
+
+# SaaS architecture
+
+## Multi-tenancy
+
+Every organization is isolated. Org A must never read or write Org B clients, contracts, invoices, employees, documents, or audit logs.
+
+- Derive organization and user from the authenticated session.
+- Never trust client-provided org IDs, user IDs, roles, or permissions.
+- Every query for org-owned data must verify membership in that organization.
+
+## Shape (when the app exists)
+
+Do not invent this tree now. When scaffolding or adding features, prefer domain folders over giant pages:
+
+`app/`, `components/`, `features/{clients,contracts,templates,signatures,invoices,payments,employees,documents}/`, `lib/`, `server/`, `types/`
+
+Adapt if a stronger structure already exists. Split pages that grow past a few hundred lines (`ContractHeader`, `ContractParties`, `ContractActions`, …).
+
+## Product behavior
+
+- Server Components by default. Smallest possible `"use client"` boundary.
+- URL state for filters, search, pagination, tabs, sorting, and shareable views.
+- Signed contracts are immutable. Changes create a new version. Never silently overwrite signed content.
+- Generated contracts include template version, timestamp, contract ID, parties, and document version. Generation is deterministic.
+- Audit important actions (create, edit, send, view, sign, cancel, pay, upload, invite, role change). Logs are append-only from the app.
+- PDFs must survive long names, clauses, addresses, tables, and multi-page signatures. Include branding, page numbers, IDs, and versions.
+- Emails are concise, branded, mobile-friendly, and idempotent. Never send duplicates on retry.
+- Buttons name the action: `Create Contract`, `Send for Signature`, `Record Payment`. Avoid vague `Submit` / `Continue` when a specific verb exists.

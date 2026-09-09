@@ -1,0 +1,9 @@
+screenshots
+prisma/dev.db
+prisma/test.db
+*.tsbuildinfo
+storage
+backups
+.env
+.env.*
+!.env.example

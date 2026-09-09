@@ -1,0 +1,56 @@
+@keyframes marketing-fade {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes marketing-float {
+  from,
+  to {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marketing-hero-copy {
+    animation: marketing-fade 520ms var(--ease) both;
+  }
+
+  .marketing-hero-visual {
+    animation: marketing-fade 680ms var(--ease) 90ms both;
+  }
+
+  .marketing-doc-float {
+    animation: marketing-float 9s var(--ease) infinite;
+  }
+
+  .marketing-template-card {
+    transition:
+      border-color var(--duration) var(--ease),
+      transform var(--duration) var(--ease);
+  }
+
+  .marketing-template-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-doc-float,
+  .marketing-hero-copy,
+  .marketing-hero-visual {
+    animation: none;
+  }
+}
+
+dialog.marketing-nav-dialog:not([open]) {
+  display: none;
+}

@@ -1,0 +1,46 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build
+node_modules/
+.pnp
+.pnp.*
+.next/
+out/
+dist/
+build/
+coverage/
+
+# Prisma
+prisma/dev.db
+prisma/dev.db-journal
+prisma/test.db
+prisma/test.db-journal
+
+# Private uploads (never serve from /public)
+storage/
+
+# Database dumps and storage copies (contain signed PDFs and business records)
+backups/
+*.dump
+
+# Logs and caches
+*.log
+npm-debug.log*
+.turbo/
+.vercel/
+.cache/
+*.tsbuildinfo
+
+# OS and editor
+.DS_Store
+Thumbs.db
+*.pem
+*.swp
+.idea/
+.vscode/
+.vercel
+.env*
+!.env.example

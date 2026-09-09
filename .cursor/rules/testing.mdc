@@ -1,0 +1,39 @@
+---
+description: Test priorities for auth, tenancy, contracts, money, and documents
+globs: "**/*.{test,spec}.{ts,tsx}"
+alwaysApply: false
+---
+
+# Testing
+
+Important business logic must have tests. Add them with the feature, not as a later rewrite.
+
+## Prioritize
+
+- Authentication and authorization
+- Organization isolation (Org A cannot read Org B)
+- Contract creation, versioning, and immutability of signed documents
+- Signature workflow
+- Invoice, payment, and salary calculations
+- Template variable replacement
+- Permissions and document access
+
+## Kinds
+
+- Unit tests for pure calculations and template replacement.
+- Integration tests for authz, tenant scoping, and persistence.
+- End-to-end tests for signature, invoice, and invite flows when those exist.
+
+## Invariants to assert
+
+```ts
+// Tenant isolation must fail closed
+await expect(getContractForOrg({ id: orgBContractId, organizationId: orgA.id }))
+  .resolves.toBeNull()
+
+// Signed contracts are not overwritten
+await expect(updateSignedContract(signed.id, patch))
+  .rejects.toMatchObject({ code: "CONTRACT_IMMUTABLE" })
+```
+
+Do not add speculative test infrastructure before the app exists. When the stack is chosen, use its standard runner.

@@ -1,0 +1,37 @@
+---
+description: Vercel web interface MUST/NEVER for interaction, forms, motion, and states
+globs: "**/*.{tsx,jsx,css}"
+alwaysApply: false
+---
+
+# Vercel interface guidelines
+
+For a full audit, load `web-design-guidelines`. These rules apply while building.
+
+## Interaction
+
+- MUST: Full keyboard support and visible `:focus-visible` rings. Sticky UI never covers focus.
+- MUST: Hit targets ≥24px (mobile ≥44px). `touch-action: manipulation`.
+- MUST: Links are `<a>` / `next/link`. NEVER use `<div onClick>` for navigation.
+- MUST: URL reflects filters, tabs, pagination, and shareable views.
+- MUST: Confirm destructive actions or offer Undo.
+
+## Forms
+
+- MUST: Labels on every control. Enter submits; in textarea, ⌘/Ctrl+Enter submits.
+- MUST: Keep submit enabled until the request starts; then disable and show a spinner, keep the original label.
+- MUST: Inline errors; on submit, focus the first error. Do not block paste or typing.
+- MUST: `autocomplete`, meaningful `name`, correct `type` / `inputMode`.
+- MUST: Hydration-safe inputs. Warn on unsaved changes.
+
+## States
+
+- MUST: Design default, hover, focus, active, disabled, loading, empty, error, success, permission denied, long content, and network failure.
+- MUST: Skeletons match final layout. Loading labels use `…` (`Saving…`).
+- MUST: No dead ends — always a next step or recovery.
+
+## Motion and layout
+
+- MUST: Honor `prefers-reduced-motion`. Animate `transform` and `opacity` only.
+- NEVER: `transition: all` or layout-property animation (`top`, `left`, `width`, `height`).
+- MUST: Nested radii stay concentric. Text and tables survive long user-generated content (`min-w-0`, truncate/clamp).

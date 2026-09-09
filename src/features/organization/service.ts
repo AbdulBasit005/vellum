@@ -1,0 +1,402 @@
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { PrismaClient } from "@prisma/client";
+import type { BrandingInput, OrganizationSettingsInput } from "@/features/organization/schema";
+import { storageRoot } from "@/features/clients/files";
+import { writeAuditLog } from "@/server/audit";
+import { NotFoundError } from "@/server/errors";
+
+export type PublicOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  website: string | null;
+  contactEmail: string | null;
+  phone: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  country: string | null;
+  defaultCurrency: string;
+  timezone: string;
+  defaultPaymentTerms: string | null;
+  bankName: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankIban: string | null;
+  bankSwiftOrBic: string | null;
+  logoStorageKey: string | null;
+  backgroundTextureStorageKey: string | null;
+  brandColor: string | null;
+};
+
+export type OrgBrand = {
+  name: string;
+  brandColor: string | null;
+  contactEmail: string | null;
+  phone: string | null;
+  website: string | null;
+  addressLines: string[];
+  logoBytes: Buffer | null;
+  logoContentType: string | null;
+  textureBytes: Buffer | null;
+  textureContentType: string | null;
+};
+
+export function toPublicOrganization(row: {
+  id: string;
+  name: string;
+  slug: string;
+  website: string | null;
+  contactEmail: string | null;
+  phone: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  country: string | null;
+  defaultCurrency: string;
+  timezone: string;
+  defaultPaymentTerms: string | null;
+  bankName: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankIban: string | null;
+  bankSwiftOrBic: string | null;
+  logoStorageKey: string | null;
+  backgroundTextureStorageKey: string | null;
+  brandColor: string | null;
+}): PublicOrganization {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    website: row.website,
+    contactEmail: row.contactEmail,
+    phone: row.phone,
+    addressLine1: row.addressLine1,
+    addressLine2: row.addressLine2,
+    city: row.city,
+    region: row.region,
+    postalCode: row.postalCode,
+    country: row.country,
+    defaultCurrency: row.defaultCurrency,
+    timezone: row.timezone,
+    defaultPaymentTerms: row.defaultPaymentTerms,
+    bankName: row.bankName,
+    bankAccountName: row.bankAccountName,
+    bankAccountNumber: row.bankAccountNumber,
+    bankIban: row.bankIban,
+    bankSwiftOrBic: row.bankSwiftOrBic,
+    logoStorageKey: row.logoStorageKey,
+    backgroundTextureStorageKey: row.backgroundTextureStorageKey,
+    brandColor: row.brandColor,
+  };
+}
+
+export async function getOrganizationForOrg(db: PrismaClient, organizationId: string) {
+  return db.organization.findUnique({ where: { id: organizationId } });
+}
+
+function addressLines(row: {
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  country: string | null;
+}) {
+  const lines: string[] = [];
+  if (row.addressLine1) lines.push(row.addressLine1);
+  if (row.addressLine2) lines.push(row.addressLine2);
+  const cityLine = [row.city, row.region, row.postalCode].filter(Boolean).join(", ");
+  if (cityLine) lines.push(cityLine);
+  if (row.country) lines.push(row.country);
+  return lines;
+}
+
+function imageExtension(contentType: string) {
+  if (contentType === "image/png") return "png";
+  if (contentType === "image/webp") return "webp";
+  return "jpg";
+}
+
+function imageContentTypeFromKey(storageKey: string) {
+  if (storageKey.endsWith(".png")) return "image/png";
+  if (storageKey.endsWith(".webp")) return "image/webp";
+  return "image/jpeg";
+}
+
+async function readBrandImage(storageKey: string | null): Promise<{ bytes: Buffer; contentType: string } | null> {
+  if (!storageKey) return null;
+  try {
+    const bytes = await readFile(path.join(storageRoot(), storageKey));
+    return { bytes, contentType: imageContentTypeFromKey(storageKey) };
+  } catch {
+    return null;
+  }
+}
+
+export async function loadOrgBrand(db: PrismaClient, organizationId: string): Promise<OrgBrand | null> {
+  const org = await getOrganizationForOrg(db, organizationId);
+  if (!org) return null;
+  const [logo, texture] = await Promise.all([
+    readBrandImage(org.logoStorageKey),
+    readBrandImage(org.backgroundTextureStorageKey),
+  ]);
+  return {
+    name: org.name,
+    brandColor: org.brandColor,
+    contactEmail: org.contactEmail,
+    phone: org.phone,
+    website: org.website,
+    addressLines: addressLines(org),
+    logoBytes: logo?.bytes ?? null,
+    logoContentType: logo?.contentType ?? null,
+    textureBytes: texture?.bytes ?? null,
+    textureContentType: texture?.contentType ?? null,
+  };
+}
+
+export async function updateOrganizationSettings(
+  db: PrismaClient,
+  input: { organizationId: string; actorUserId: string; data: OrganizationSettingsInput },
+) {
+  const existing = await getOrganizationForOrg(db, input.organizationId);
+  if (!existing) throw new NotFoundError("Organization not found.");
+
+  const updated = await db.organization.update({
+    where: { id: input.organizationId },
+    data: {
+      name: input.data.name,
+      website: input.data.website ?? null,
+      contactEmail: input.data.contactEmail ?? null,
+      phone: input.data.phone ?? null,
+      addressLine1: input.data.addressLine1 ?? null,
+      addressLine2: input.data.addressLine2 ?? null,
+      city: input.data.city ?? null,
+      region: input.data.region ?? null,
+      postalCode: input.data.postalCode ?? null,
+      country: input.data.country ?? null,
+      defaultCurrency: input.data.defaultCurrency,
+      timezone: input.data.timezone,
+      defaultPaymentTerms: input.data.defaultPaymentTerms ?? null,
+    },
+  });
+
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "organization.updated",
+      entityType: "organization",
+      entityId: input.organizationId,
+      metadata: { name: updated.name },
+    },
+    db,
+  );
+
+  return updated;
+}
+
+export async function updateOrganizationBranding(
+  db: PrismaClient,
+  input: { organizationId: string; actorUserId: string; data: BrandingInput },
+) {
+  const existing = await getOrganizationForOrg(db, input.organizationId);
+  if (!existing) throw new NotFoundError("Organization not found.");
+
+  const updated = await db.organization.update({
+    where: { id: input.organizationId },
+    data: { brandColor: input.data.brandColor ?? null },
+  });
+
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "organization.branding_updated",
+      entityType: "organization",
+      entityId: input.organizationId,
+      metadata: { name: updated.name },
+    },
+    db,
+  );
+
+  return updated;
+}
+
+const LOGO_MAX_BYTES = 512 * 1024;
+const LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+export async function saveOrganizationLogo(
+  db: PrismaClient,
+  input: {
+    organizationId: string;
+    actorUserId: string;
+    file: { bytes: Buffer; contentType: string };
+  },
+) {
+  if (!LOGO_TYPES.has(input.file.contentType)) {
+    throw new Error("Logo must be a PNG, JPEG, or WebP image.");
+  }
+  if (input.file.bytes.byteLength > LOGO_MAX_BYTES) {
+    throw new Error("Logo must be 512 KB or smaller.");
+  }
+
+  const existing = await getOrganizationForOrg(db, input.organizationId);
+  if (!existing) throw new NotFoundError("Organization not found.");
+
+  const ext = imageExtension(input.file.contentType);
+  const storageKey = path.posix.join("branding", input.organizationId, `logo.${ext}`);
+  const absDir = path.join(storageRoot(), "branding", input.organizationId);
+  await mkdir(absDir, { recursive: true });
+  await writeFile(path.join(storageRoot(), storageKey), input.file.bytes);
+
+  if (existing.logoStorageKey && existing.logoStorageKey !== storageKey) {
+    try {
+      await unlink(path.join(storageRoot(), existing.logoStorageKey));
+    } catch {
+      // ignore missing old logo
+    }
+  }
+
+  const updated = await db.organization.update({
+    where: { id: input.organizationId },
+    data: { logoStorageKey: storageKey },
+  });
+
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "organization.logo_updated",
+      entityType: "organization",
+      entityId: input.organizationId,
+      metadata: { name: updated.name, fileName: `logo.${ext}` },
+    },
+    db,
+  );
+
+  return updated;
+}
+
+export async function clearOrganizationLogo(
+  db: PrismaClient,
+  input: { organizationId: string; actorUserId: string },
+) {
+  const existing = await getOrganizationForOrg(db, input.organizationId);
+  if (!existing) throw new NotFoundError("Organization not found.");
+  if (existing.logoStorageKey) {
+    try {
+      await unlink(path.join(storageRoot(), existing.logoStorageKey));
+    } catch {
+      // ignore
+    }
+  }
+  const updated = await db.organization.update({
+    where: { id: input.organizationId },
+    data: { logoStorageKey: null },
+  });
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "organization.logo_removed",
+      entityType: "organization",
+      entityId: input.organizationId,
+      metadata: { name: updated.name },
+    },
+    db,
+  );
+  return updated;
+}
+
+const TEXTURE_MAX_BYTES = 1024 * 1024;
+const TEXTURE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+export async function saveOrganizationTexture(
+  db: PrismaClient,
+  input: {
+    organizationId: string;
+    actorUserId: string;
+    file: { bytes: Buffer; contentType: string };
+  },
+) {
+  if (!TEXTURE_TYPES.has(input.file.contentType)) {
+    throw new Error("Texture must be a PNG, JPEG, or WebP image.");
+  }
+  if (input.file.bytes.byteLength > TEXTURE_MAX_BYTES) {
+    throw new Error("Texture must be 1 MB or smaller.");
+  }
+
+  const existing = await getOrganizationForOrg(db, input.organizationId);
+  if (!existing) throw new NotFoundError("Organization not found.");
+
+  const ext = imageExtension(input.file.contentType);
+  const storageKey = path.posix.join("branding", input.organizationId, `texture.${ext}`);
+  const absDir = path.join(storageRoot(), "branding", input.organizationId);
+  await mkdir(absDir, { recursive: true });
+  await writeFile(path.join(storageRoot(), storageKey), input.file.bytes);
+
+  if (existing.backgroundTextureStorageKey && existing.backgroundTextureStorageKey !== storageKey) {
+    try {
+      await unlink(path.join(storageRoot(), existing.backgroundTextureStorageKey));
+    } catch {
+      // ignore missing old texture
+    }
+  }
+
+  const updated = await db.organization.update({
+    where: { id: input.organizationId },
+    data: { backgroundTextureStorageKey: storageKey },
+  });
+
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "organization.texture_updated",
+      entityType: "organization",
+      entityId: input.organizationId,
+      metadata: { name: updated.name, fileName: `texture.${ext}` },
+    },
+    db,
+  );
+
+  return updated;
+}
+
+export async function clearOrganizationTexture(
+  db: PrismaClient,
+  input: { organizationId: string; actorUserId: string },
+) {
+  const existing = await getOrganizationForOrg(db, input.organizationId);
+  if (!existing) throw new NotFoundError("Organization not found.");
+  if (existing.backgroundTextureStorageKey) {
+    try {
+      await unlink(path.join(storageRoot(), existing.backgroundTextureStorageKey));
+    } catch {
+      // ignore
+    }
+  }
+  const updated = await db.organization.update({
+    where: { id: input.organizationId },
+    data: { backgroundTextureStorageKey: null },
+  });
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "organization.texture_removed",
+      entityType: "organization",
+      entityId: input.organizationId,
+      metadata: { name: updated.name },
+    },
+    db,
+  );
+  return updated;
+}

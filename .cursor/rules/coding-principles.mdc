@@ -1,0 +1,43 @@
+---
+description: SOLID, DRY, KISS, YAGNI, TypeScript, git safety, and dependency policy
+alwaysApply: true
+---
+
+# Coding principles
+
+Inspect existing code before changing it. Make the smallest safe change. Do not refactor unrelated files.
+
+## SOLID
+
+- One clear responsibility per component, function, service, and module.
+- Prefer extensible abstractions over growing conditionals — only after real variation exists.
+- Honor contracts. Do not ship huge prop bags when smaller interfaces are clearer.
+- Keep business logic independent of infrastructure where practical.
+
+## DRY, KISS, YAGNI
+
+- Do not duplicate business logic, validation, API handling, formatting, or UI patterns.
+- Do not abstract until repetition is real and meaningful.
+- Do not add unused APIs, tables, services, state libraries, or design patterns.
+- Prefer composable components, hooks, and functions over class inheritance.
+
+## TypeScript
+
+- No `any`. No `@ts-nocheck`. No `@ts-ignore` unless unavoidable and commented.
+- Prefer inference when it stays readable. Use discriminated unions for state machines.
+- Keep types close to their domain. Avoid giant shared type files.
+- Validate external, API, and database data at the boundary. Never assume it is valid.
+
+```ts
+// NEVER
+const contract = payload as any
+
+// ALWAYS — parse at the boundary, then use the typed result
+const contract = ContractSchema.parse(payload)
+```
+
+## Dependencies and git
+
+- Add a dependency only if native APIs or an existing package cannot do the job, it is maintained, and the bundle cost is justified.
+- Never commit `.env` or secrets.
+- Do not delete branches, reset, force-push, or rewrite history without explicit approval.

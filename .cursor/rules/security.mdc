@@ -1,0 +1,45 @@
+---
+description: Secrets, authorization, tenant isolation, files, and safe errors
+alwaysApply: true
+---
+
+# Security
+
+This product stores sensitive business documents. Treat tenant isolation as a security invariant.
+
+## Secrets and input
+
+- Never expose secrets to the client. Never commit `.env` files.
+- Validate all user input at the server boundary.
+- Rate-limit sensitive endpoints. Protect auth flows. Use secure cookies/sessions.
+
+## Authorization
+
+- Authorize every protected operation on the server. Never trust client-side permissions.
+- Prevent IDOR: loading `/contracts/[id]` must fail if the contract is not in the caller's organization.
+- Log security-sensitive actions.
+
+```ts
+// NEVER — trust the body
+const { organizationId } = await request.json()
+
+// ALWAYS — session is the source of truth
+const { organizationId, userId } = session
+const contract = await getContractForOrg({ id, organizationId })
+if (!contract) throw new NotFoundError()
+```
+
+## Files
+
+- Protect file access with signed or private URLs.
+- Validate type and size. Sanitize uploads. Do not store unnecessary sensitive data.
+
+## Errors
+
+- Never show Prisma, SQL, or stack traces to users.
+- User copy: what happened, what they can do, and a recovery action.
+
+```txt
+NEVER: PrismaClientKnownRequestError: Unique constraint failed…
+ALWAYS: Unable to create the contract right now. Please try again.
+```
