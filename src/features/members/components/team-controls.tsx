@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -21,7 +22,15 @@ import type { Role } from "@/lib/permissions";
 const initial: MemberFormState = {};
 
 export function InviteMemberForm() {
+  const router = useRouter();
   const [state, action, pending] = useActionState(inviteMemberAction, initial);
+
+  useEffect(() => {
+    if (state.message || state.error) {
+      router.refresh();
+    }
+  }, [state.message, state.error, router]);
+
   return (
     <form action={action} className="grid gap-3 md:grid-cols-[1fr_10rem_auto] md:items-end">
       {state.error ? (
@@ -64,6 +73,7 @@ export function MemberRoleControls({
 }) {
   const confirm = useConfirm();
   const pushToast = useToast();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -90,7 +100,7 @@ export function MemberRoleControls({
           const role = event.target.value;
           if (role === currentRole) return;
           const select = event.target;
-          startTransition(async () => {
+          void (async () => {
             const ok = await confirm({
               title: `Change ${memberName}'s role?`,
               description: `Their role will become ${role.toLowerCase()}. Access updates immediately.`,
@@ -100,16 +110,19 @@ export function MemberRoleControls({
               select.value = currentRole;
               return;
             }
-            const result = await changeMemberRoleAction(membershipId, role);
-            if (result.error) {
-              setError(result.error);
-              select.value = currentRole;
-              pushToast({ title: result.error, tone: "danger" });
-            } else {
-              setError(null);
-              pushToast({ title: "Role updated", tone: "success" });
-            }
-          });
+            startTransition(async () => {
+              const result = await changeMemberRoleAction(membershipId, role);
+              if (result.error) {
+                setError(result.error);
+                select.value = currentRole;
+                pushToast({ title: result.error, tone: "danger" });
+              } else {
+                setError(null);
+                pushToast({ title: "Role updated", tone: "success" });
+                router.refresh();
+              }
+            });
+          })();
         }}
       >
         {options.map((role) => (
@@ -132,6 +145,7 @@ export function RevokeMemberButton({
 }) {
   const confirm = useConfirm();
   const pushToast = useToast();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -140,7 +154,7 @@ export function RevokeMemberButton({
       size="sm"
       pending={pending}
       onClick={() => {
-        startTransition(async () => {
+        void (async () => {
           const ok = await confirm({
             title: `Remove ${memberName}?`,
             description: `${memberName} will immediately lose access to this organization.`,
@@ -148,12 +162,15 @@ export function RevokeMemberButton({
             tone: "danger",
           });
           if (!ok) return;
-          const result = await revokeMemberAction(membershipId);
-          pushToast({
-            title: result.error ?? "Member removed",
-            tone: result.error ? "danger" : "success",
+          startTransition(async () => {
+            const result = await revokeMemberAction(membershipId);
+            pushToast({
+              title: result.error ?? "Member removed",
+              tone: result.error ? "danger" : "success",
+            });
+            if (!result.error) router.refresh();
           });
-        });
+        })();
       }}
     >
       Remove
@@ -164,21 +181,26 @@ export function RevokeMemberButton({
 export function InvitationActions({ invitationId, email }: { invitationId: string; email: string }) {
   const confirm = useConfirm();
   const pushToast = useToast();
-  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const [resendPending, startResend] = useTransition();
+  const [cancelPending, startCancel] = useTransition();
+
   return (
     <div className="flex flex-wrap gap-2">
       <Button
         type="button"
         variant="secondary"
         size="sm"
-        pending={pending}
+        pending={resendPending}
+        disabled={cancelPending}
         onClick={() => {
-          startTransition(async () => {
+          startResend(async () => {
             const result = await resendInvitationAction(invitationId);
             pushToast({
               title: result.error ?? result.message ?? "Invitation resent",
               tone: result.error ? "danger" : "success",
             });
+            router.refresh();
           });
         }}
       >
@@ -188,9 +210,10 @@ export function InvitationActions({ invitationId, email }: { invitationId: strin
         type="button"
         variant="ghost"
         size="sm"
-        pending={pending}
+        pending={cancelPending}
+        disabled={resendPending}
         onClick={() => {
-          startTransition(async () => {
+          void (async () => {
             const ok = await confirm({
               title: "Cancel invitation?",
               description: `The invite to ${email} will stop working.`,
@@ -198,12 +221,15 @@ export function InvitationActions({ invitationId, email }: { invitationId: strin
               tone: "danger",
             });
             if (!ok) return;
-            const result = await cancelInvitationAction(invitationId);
-            pushToast({
-              title: result.error ?? "Invitation cancelled",
-              tone: result.error ? "danger" : "success",
+            startCancel(async () => {
+              const result = await cancelInvitationAction(invitationId);
+              pushToast({
+                title: result.error ?? "Invitation cancelled",
+                tone: result.error ? "danger" : "success",
+              });
+              if (!result.error) router.refresh();
             });
-          });
+          })();
         }}
       >
         Cancel

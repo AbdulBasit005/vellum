@@ -70,6 +70,7 @@ export async function resendInvitationAction(invitationId: string): Promise<Memb
 
 export async function cancelInvitationAction(invitationId: string): Promise<MemberFormState> {
   const context = await requireOrganization();
+  const headerList = await headers();
   const result = await handleCancelInvitation(
     db,
     {
@@ -79,6 +80,7 @@ export async function cancelInvitationAction(invitationId: string): Promise<Memb
       organizationName: context.organizationName,
     },
     invitationId,
+    headerList,
   );
   if (result.status >= 400) {
     return { error: "error" in result.body ? result.body.error : "Unable to cancel invitation." };
@@ -92,6 +94,7 @@ export async function changeMemberRoleAction(
   role: string,
 ): Promise<MemberFormState> {
   const context = await requireOrganization();
+  const headerList = await headers();
   const result = await handleChangeMemberRole(
     db,
     {
@@ -102,6 +105,7 @@ export async function changeMemberRoleAction(
     },
     membershipId,
     { role },
+    headerList,
   );
   if (result.status >= 400) {
     return { error: "error" in result.body ? result.body.error : "Unable to change role." };
@@ -112,6 +116,7 @@ export async function changeMemberRoleAction(
 
 export async function revokeMemberAction(membershipId: string): Promise<MemberFormState> {
   const context = await requireOrganization();
+  const headerList = await headers();
   const result = await handleRevokeMember(
     db,
     {
@@ -121,6 +126,7 @@ export async function revokeMemberAction(membershipId: string): Promise<MemberFo
       organizationName: context.organizationName,
     },
     membershipId,
+    headerList,
   );
   if (result.status >= 400) {
     return { error: "error" in result.body ? result.body.error : "Unable to remove member." };

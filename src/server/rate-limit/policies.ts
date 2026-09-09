@@ -44,6 +44,16 @@ export const RATE_LIMIT_POLICIES = {
     windowMs: 15 * 60 * 1000,
     reason: "Invitation token probing by IP.",
   },
+  memberInviteCancelOrg: {
+    limit: 60,
+    windowMs: 15 * 60 * 1000,
+    reason: "Rapid cancel spam from one organization.",
+  },
+  teamManageIp: {
+    limit: 120,
+    windowMs: 15 * 60 * 1000,
+    reason: "Team mutation spam (role/revoke/cancel) from one network.",
+  },
 } as const;
 
 export const RATE_LIMIT_MESSAGES = {
@@ -52,4 +62,5 @@ export const RATE_LIMIT_MESSAGES = {
   portal: "Too many requests. Try again in a few minutes.",
   memberInvite: "Too many invitations are being sent. Try again in a few minutes.",
   memberInviteAccept: "Too many invitation attempts. Try again in a few minutes.",
+  teamManage: "Too many team changes. Try again in a few minutes.",
 } as const;

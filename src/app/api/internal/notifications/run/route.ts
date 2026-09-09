@@ -5,14 +5,21 @@ import { enqueueDueNotificationJobs } from "@/features/notifications/scan";
 import { db } from "@/lib/db";
 
 function authorized(request: Request) {
-  const secret = process.env.NOTIFICATIONS_CRON_SECRET?.trim();
-  if (!secret) return false;
   const header = request.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  const left = Buffer.from(header);
-  const right = Buffer.from(expected);
-  if (left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
+  const candidates = [
+    process.env.NOTIFICATIONS_CRON_SECRET?.trim(),
+    process.env.CRON_SECRET?.trim(),
+  ].filter((value): value is string => Boolean(value));
+
+  for (const secret of candidates) {
+    const expected = `Bearer ${secret}`;
+    const left = Buffer.from(header);
+    const right = Buffer.from(expected);
+    if (left.length === right.length && timingSafeEqual(left, right)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function POST(request: Request) {
@@ -24,3 +31,9 @@ export async function POST(request: Request) {
   const result = await processPendingJobs(db);
   return NextResponse.json({ ok: true, processed: result.processed });
 }
+
+/** Vercel Cron invokes GET; keep POST for manual/ops triggers. */
+export async function GET(request: Request) {
+  return POST(request);
+}
+

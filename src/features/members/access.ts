@@ -32,6 +32,7 @@ import { emailDeliversToInbox } from "@/server/email";
 import {
   consumeMemberInviteAcceptAttempt,
   consumeMemberInviteAttempt,
+  consumeTeamManageAttempt,
 } from "@/server/rate-limit";
 
 export type AccessSession = ApiAuthIdentity;
@@ -218,9 +219,18 @@ export async function handleCancelInvitation(
   db: PrismaClient,
   session: AccessSession | null,
   invitationId: string,
+  requestHeaders: Headers | null = null,
 ) {
   const authz = await authorizeApiRequest(db, session, "members:manage");
   if (!authz.ok) return authz.response;
+
+  const limited = await consumeTeamManageAttempt({
+    organizationId: authz.organizationId,
+    headers: requestHeaders,
+  });
+  if (!limited.ok) {
+    return { status: 429 as const, body: publicError(limited.message) };
+  }
 
   try {
     await cancelInvitation(db, {
@@ -239,9 +249,18 @@ export async function handleChangeMemberRole(
   session: AccessSession | null,
   membershipId: string,
   raw: Record<string, unknown>,
+  requestHeaders: Headers | null = null,
 ) {
   const authz = await authorizeApiRequest(db, session, "members:manage");
   if (!authz.ok) return authz.response;
+
+  const limited = await consumeTeamManageAttempt({
+    organizationId: authz.organizationId,
+    headers: requestHeaders,
+  });
+  if (!limited.ok) {
+    return { status: 429 as const, body: publicError(limited.message) };
+  }
 
   const parsed = changeMemberRoleSchema.safeParse(raw);
   if (!parsed.success) {
@@ -286,9 +305,18 @@ export async function handleRevokeMember(
   db: PrismaClient,
   session: AccessSession | null,
   membershipId: string,
+  requestHeaders: Headers | null = null,
 ) {
   const authz = await authorizeApiRequest(db, session, "members:manage");
   if (!authz.ok) return authz.response;
+
+  const limited = await consumeTeamManageAttempt({
+    organizationId: authz.organizationId,
+    headers: requestHeaders,
+  });
+  if (!limited.ok) {
+    return { status: 429 as const, body: publicError(limited.message) };
+  }
 
   try {
     const revoked = await revokeMember(db, {

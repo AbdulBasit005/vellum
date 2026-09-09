@@ -8,6 +8,7 @@ export {
   consumeSignUpAttempt,
   consumeMemberInviteAttempt,
   consumeMemberInviteAcceptAttempt,
+  consumeTeamManageAttempt,
   recordSignInFailure,
 } from "@/server/rate-limit/guards";
 export {

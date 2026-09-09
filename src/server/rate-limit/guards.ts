@@ -146,3 +146,30 @@ export async function consumeMemberInviteAcceptAttempt(
   }
   return { ok: true };
 }
+
+export async function consumeTeamManageAttempt(input: {
+  organizationId: string;
+  headers: Headers | null;
+}): Promise<RateLimitGuard> {
+  const store = getRateLimitStore();
+  const orgKey = rateLimitKey("team-manage", "org", input.organizationId);
+  const ipKey = rateLimitKey("team-manage", "ip", clientIpFromHeaders(input.headers));
+
+  const org = await hitRateLimit(
+    store,
+    orgKey,
+    RATE_LIMIT_POLICIES.memberInviteCancelOrg.limit,
+    RATE_LIMIT_POLICIES.memberInviteCancelOrg.windowMs,
+  );
+  if (!org.allowed) return denied(RATE_LIMIT_MESSAGES.teamManage, org.retryAfterSeconds);
+
+  const ip = await hitRateLimit(
+    store,
+    ipKey,
+    RATE_LIMIT_POLICIES.teamManageIp.limit,
+    RATE_LIMIT_POLICIES.teamManageIp.windowMs,
+  );
+  if (!ip.allowed) return denied(RATE_LIMIT_MESSAGES.teamManage, ip.retryAfterSeconds);
+
+  return { ok: true };
+}

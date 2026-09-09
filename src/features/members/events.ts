@@ -1,6 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
 import { dispatchNotification } from "@/features/notifications/enqueue";
-import { processPendingJobs } from "@/features/notifications/process";
 import { scheduleNotificationProcessing } from "@/features/notifications/schedule";
 import { appOrigin } from "@/server/app-origin";
 import { getEmailProvider } from "@/server/email";
@@ -129,19 +128,10 @@ async function ensureInviteJob(
   return existing.id;
 }
 
-async function flushInviteOutbox(db: PrismaClient) {
-  if (process.env.VITEST) {
-    scheduleNotificationProcessing();
-    return;
-  }
-  try {
-    await processPendingJobs(db);
-  } catch (error) {
-    log.error("member invite email send failed", {
-      message: error instanceof Error ? error.message.slice(0, 120) : "unknown",
-    });
-    scheduleNotificationProcessing();
-  }
+async function flushInviteOutbox(_db: PrismaClient) {
+  // Match portal invites: enqueue then drain asynchronously. Awaiting the full
+  // outbox (and Resend) made Invite/Resend hang and left Cancel looking stuck.
+  scheduleNotificationProcessing();
 }
 
 export async function notifyMemberInvited(

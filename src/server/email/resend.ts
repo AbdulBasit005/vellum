@@ -1,5 +1,7 @@
 import type { EmailProvider, SendEmailInput, SendEmailResult } from "@/server/email/types";
 
+const RESEND_TIMEOUT_MS = 15_000;
+
 export class ResendEmailProvider implements EmailProvider {
   readonly name = "resend";
 
@@ -21,6 +23,7 @@ export class ResendEmailProvider implements EmailProvider {
         subject: input.subject,
         text: input.text,
       }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
 
     if (!response.ok) {
