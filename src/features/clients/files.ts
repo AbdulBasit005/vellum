@@ -17,6 +17,11 @@ export function storageRoot() {
   return path.join(process.cwd(), "storage");
 }
 
+/** Runtime uploads live outside the traced Next bundle. */
+export function joinStoragePath(...segments: string[]) {
+  return path.join(/*turbopackIgnore: true*/ storageRoot(), ...segments);
+}
+
 export function assertSafeUpload(file: File) {
   if (file.size <= 0) {
     return "Choose a file to upload.";
@@ -33,14 +38,14 @@ export function assertSafeUpload(file: File) {
 export async function storePrivateFile(organizationId: string, file: File) {
   const documentId = randomUUID();
   const storageKey = path.posix.join(organizationId, documentId);
-  const dest = path.join(storageRoot(), organizationId);
+  const dest = joinStoragePath(organizationId);
   await mkdir(dest, { recursive: true });
   const bytes = Buffer.from(await file.arrayBuffer());
-  await writeFile(path.join(dest, documentId), bytes);
+  await writeFile(joinStoragePath(organizationId, documentId), bytes);
   return { documentId, storageKey };
 }
 
 export function resolvePrivateFile(storageKey: string) {
   const normalized = path.normalize(storageKey).replace(/^(\.\.(\/|\\|$))+/, "");
-  return path.join(storageRoot(), normalized);
+  return joinStoragePath(normalized);
 }

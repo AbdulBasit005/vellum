@@ -13,5 +13,5 @@ export {
   getLibraryTemplate,
   searchLibraryTemplates,
 } from "@/features/templates/library/catalog";
-export { serializeServicesTable, emptyServiceLine } from "@/features/templates/library/services-table";
+export { serializeServicesTable, parseServicesTable, emptyServiceLine } from "@/features/templates/library/services-table";
 export type { ServiceLine } from "@/features/templates/library/services-table";

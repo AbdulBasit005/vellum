@@ -213,6 +213,36 @@ describe("retry behavior and email providers", () => {
     const sent = await db.emailMessage.findMany({ where: { jobId: failedJob!.id } });
     expect(sent.every((row) => row.status === "SENT")).toBe(true);
   });
+
+  it("reclaims a notification job stuck in PROCESSING", async () => {
+    const seed = await seedTwoOrganizations(db);
+    const sessionA = { ...seed.sessionOwnerA, organizationName: "Northwind" };
+    const created = await handleCreateContract(db, sessionA, {
+      title: "Stuck send",
+      clientId: seed.clientA.id,
+    });
+    expect(created.status).toBe(201);
+    if (created.status !== 201) return;
+    await handleIssueContract(db, sessionA, created.body.contract.id);
+
+    const job = await db.notificationJob.findFirst({ where: { kind: "contract.issued" } });
+    expect(job).toBeTruthy();
+    if (!job) return;
+    await db.notificationJob.update({
+      where: { id: job.id },
+      data: {
+        status: "PROCESSING",
+        updatedAt: new Date(Date.now() - 60_000),
+        lastError: "function timed out",
+      },
+    });
+
+    const provider = new MemoryEmailProvider();
+    await processPendingJobs(db, { provider });
+    const completed = await db.notificationJob.findUnique({ where: { id: job.id } });
+    expect(completed?.status).toBe("COMPLETED");
+    expect(provider.sent.length).toBeGreaterThan(0);
+  });
 });
 
 describe("tenant isolation and membership", () => {

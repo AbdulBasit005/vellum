@@ -26,6 +26,11 @@ export const pageCopy = {
     emptyTitle: "No invoices yet",
     emptyDescription: "Create an invoice when a contract is ready to bill.",
   },
+  "/quotations": {
+    title: "Quotations",
+    emptyTitle: "No quotations yet",
+    emptyDescription: "Prepare letter-style quotations with packages, services, and terms.",
+  },
   "/payments": {
     title: "Payments",
     emptyTitle: "No payments recorded",
@@ -45,7 +50,7 @@ export const pageCopy = {
     title: "Activity",
     emptyTitle: "No activity yet",
     emptyDescription:
-      "Organization events appear here as clients, contracts, templates, invoices, payments, and employees change.",
+      "Organization events appear here as clients, contracts, templates, invoices, quotations, payments, and employees change.",
   },
   "/notifications": {
     title: "Notifications",

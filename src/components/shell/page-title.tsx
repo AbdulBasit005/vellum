@@ -18,6 +18,10 @@ function titleFor(pathname: string) {
   if (pathname.startsWith("/invoices/") && pathname.endsWith("/document")) return "Invoice document";
   if (pathname.startsWith("/invoices/") && pathname.endsWith("/edit")) return "Edit invoice";
   if (pathname.startsWith("/invoices/") && pathname !== "/invoices") return "Invoice";
+  if (pathname === "/quotations/new") return "Create quotation";
+  if (pathname.startsWith("/quotations/") && pathname.endsWith("/document")) return "Quotation document";
+  if (pathname.startsWith("/quotations/") && pathname.endsWith("/edit")) return "Edit quotation";
+  if (pathname.startsWith("/quotations/") && pathname !== "/quotations") return "Quotation";
   if (pathname === "/payments/new") return "Record payment";
   if (pathname.startsWith("/payments/") && pathname.endsWith("/receipt")) return "Payment receipt";
   if (pathname.startsWith("/payments/") && pathname !== "/payments") return "Payment";

@@ -598,10 +598,18 @@ export async function voidInvoice(
     throw new ConflictError("Reverse recorded payments before voiding this invoice.");
   }
 
-  await db.invoice.update({
-    where: { id: existing.id },
+  const claimed = await db.invoice.updateMany({
+    where: {
+      id: existing.id,
+      organizationId: input.organizationId,
+      status: "ISSUED",
+      deletedAt: null,
+    },
     data: { status: "VOID", voidedAt: new Date() },
   });
+  if (claimed.count !== 1) {
+    throw new ConflictError("Only issued invoices with no recorded payments can be voided.");
+  }
 
   await writeAuditLog(
     {

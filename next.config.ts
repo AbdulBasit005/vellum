@@ -3,6 +3,14 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfkit"],
   poweredByHeader: false,
+  // Cursor and other local tools open the app at 127.0.0.1; without this, Next
+  // blocks client chunks and the builder never hydrates.
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "4mb",
+    },
+  },
   async headers() {
     return [
       {

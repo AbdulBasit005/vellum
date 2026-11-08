@@ -15,8 +15,9 @@ import { ContractPortalPanel } from "@/features/portal/components/contract-porta
 import { listSigningRequestsForContract } from "@/features/portal/service";
 import { getLatestSignedDocumentForOrg } from "@/features/signatures/service";
 import { getContractDetailForOrg, listContractActivity } from "@/features/contracts/service";
-import { contractStatusLabel, contractStatusTone } from "@/features/contracts/status";
+import { SaveContractAsTemplateForm } from "@/features/contracts/components/save-as-template-form";
 import { db } from "@/lib/db";
+import { contractStatusLabel, contractStatusTone } from "@/features/contracts/status";
 import { formatDate, formatMoney } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
 import { requireOrganization } from "@/server/session";
@@ -164,11 +165,16 @@ export default async function ContractDetailPage({
       </nav>
 
       {tab === "overview" ? (
-        <Overview
-          contract={contract}
-          body={current?.body ?? ""}
-          organizationName={context.organizationName}
-        />
+        <div className="grid gap-4">
+          <Overview
+            contract={contract}
+            body={current?.body ?? ""}
+            organizationName={context.organizationName}
+          />
+          {current?.builderJson && hasPermission(context.role, "templates:write") ? (
+            <SaveContractAsTemplateForm contractId={contract.id} defaultName={contract.title} />
+          ) : null}
+        </div>
       ) : null}
       {tab === "parties" ? (
         <Parties contract={contract} organizationName={context.organizationName} current={current} />

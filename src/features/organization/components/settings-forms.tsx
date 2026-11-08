@@ -87,10 +87,14 @@ export function BrandingForm({
   brandColor,
   hasLogo,
   hasTexture,
+  logoDataUrl,
+  textureDataUrl,
 }: {
   brandColor: string | null;
   hasLogo: boolean;
   hasTexture: boolean;
+  logoDataUrl?: string | null;
+  textureDataUrl?: string | null;
 }) {
   const [state, action, pending] = useActionState(updateBrandingAction, initial);
   useEffect(() => {
@@ -98,15 +102,19 @@ export function BrandingForm({
   }, [state.fieldErrors]);
 
   return (
-    <form action={action} className="grid max-w-xl gap-4" noValidate>
+    <form action={action} encType="multipart/form-data" className="grid max-w-xl gap-4" noValidate>
       {state.error ? <Alert tone="danger" title={state.error} /> : null}
       {state.message ? <Alert tone="success" title={state.message} /> : null}
       <Field id="brandColor" label="Brand color" error={state.fieldErrors?.brandColor} hint="Hex color used on PDFs and the client portal, e.g. #2A4638.">
         <Input id="brandColor" name="brandColor" defaultValue={brandColor ?? "#2A4638"} placeholder="#2A4638" />
       </Field>
       <Field id="logo" label="Logo" hint="PNG, JPEG, or WebP up to 512 KB. Applied to future PDF and portal renders only.">
-        <Input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" />
+        <Input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/jpg,image/webp,.png,.jpg,.jpeg,.webp" />
       </Field>
+      {logoDataUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logoDataUrl} alt="Current organization logo" className="h-12 w-auto max-w-40 object-contain" />
+      ) : null}
       {hasLogo ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="removeLogo" value="1" />
@@ -118,8 +126,11 @@ export function BrandingForm({
         label="Background texture"
         hint="Paper, linen, or similar image. PNG, JPEG, or WebP up to 1 MB. Drawn at low opacity behind future contract, invoice, and receipt PDFs. Signed PDFs already stored are never rewritten."
       >
-        <Input id="texture" name="texture" type="file" accept="image/png,image/jpeg,image/webp" />
+        <Input id="texture" name="texture" type="file" accept="image/png,image/jpeg,image/jpg,image/webp,.png,.jpg,.jpeg,.webp" />
       </Field>
+      {textureDataUrl ? (
+        <p className="text-sm text-ink-muted">A background texture is saved for this organization.</p>
+      ) : null}
       {hasTexture ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="removeTexture" value="1" />

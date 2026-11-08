@@ -1,11 +1,13 @@
 import { formatDate, formatMoney } from "@/lib/format";
 import {
   addressFromFields,
+  extractVariableKeys,
   replaceTemplateVariables,
   type AddressFields,
   type ReplacementContext,
 } from "@/features/templates/variables";
 import type { ContractInput } from "@/features/contracts/schema";
+import { composeSnapshotBody, type ContractBuilderSnapshot } from "@/features/contracts/builder";
 
 type Clause = { key: string; title: string; body: string; isRequired: boolean; sortOrder: number };
 type Variable = { key: string; source: string; defaultValue: string | null; required: boolean };
@@ -123,4 +125,44 @@ export function renderTemplateDocument(input: {
     },
   };
   return replaceTemplateVariables(composed, withDefaults);
+}
+
+function contextWithDefaults(input: {
+  context: ReplacementContext;
+  variables: Variable[];
+}): ReplacementContext {
+  return {
+    ...input.context,
+    custom: {
+      ...Object.fromEntries(
+        input.variables
+          .filter(
+            (variable) =>
+              variable.source === "CUSTOM" &&
+              variable.defaultValue &&
+              !variable.defaultValue.includes("{{"),
+          )
+          .map((variable) => [variable.key, variable.defaultValue ?? ""]),
+      ),
+      ...input.context.custom,
+    },
+  };
+}
+
+export function renderSnapshotDocument(input: {
+  snapshot: ContractBuilderSnapshot;
+  context: ReplacementContext;
+  variables: Variable[];
+}) {
+  const composed = composeSnapshotBody(input.snapshot);
+  return replaceTemplateVariables(composed, contextWithDefaults(input));
+}
+
+export function requiredVariablesInSource(source: string, variables: Variable[]) {
+  const used = new Set(extractVariableKeys(source));
+  return variables.filter((variable) => variable.required && used.has(variable.key));
+}
+
+export function unresolvedTemplateTokens(source: string) {
+  return extractVariableKeys(source);
 }

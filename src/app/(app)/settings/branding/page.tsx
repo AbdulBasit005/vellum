@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandingForm } from "@/features/organization/components/settings-forms";
-import { getOrganizationForOrg } from "@/features/organization/service";
+import { getOrganizationForOrg, loadOrgBrand } from "@/features/organization/service";
+import { brandImageDataUrl } from "@/features/organization/brand";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/server/session";
 
@@ -9,7 +10,10 @@ export const metadata: Metadata = { title: "Branding" };
 
 export default async function BrandingSettingsPage() {
   const context = await requirePermission("org:manage");
-  const org = await getOrganizationForOrg(db, context.organizationId);
+  const [org, brand] = await Promise.all([
+    getOrganizationForOrg(db, context.organizationId),
+    loadOrgBrand(db, context.organizationId),
+  ]);
   if (!org) {
     return <p className="text-sm text-ink-muted">Organization not found.</p>;
   }
@@ -32,8 +36,10 @@ export default async function BrandingSettingsPage() {
       </header>
       <BrandingForm
         brandColor={org.brandColor}
-        hasLogo={Boolean(org.logoStorageKey)}
-        hasTexture={Boolean(org.backgroundTextureStorageKey)}
+        hasLogo={Boolean(org.logoStorageKey || org.logoBytes)}
+        hasTexture={Boolean(org.backgroundTextureStorageKey || org.textureBytes)}
+        logoDataUrl={brandImageDataUrl(brand?.logoBytes, brand?.logoContentType)}
+        textureDataUrl={brandImageDataUrl(brand?.textureBytes, brand?.textureContentType)}
       />
     </div>
   );

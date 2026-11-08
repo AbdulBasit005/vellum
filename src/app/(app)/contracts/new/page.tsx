@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PermissionDenied } from "@/components/permission-denied";
 import { Select } from "@/components/ui/select";
-import { CreateContractForm } from "@/features/contracts/components/contract-form";
 import { ContractBuilderForm } from "@/features/contracts/components/contract-builder-form";
 import {
   BuilderStepper,
@@ -39,6 +38,7 @@ type SearchParams = Promise<{
   clientId?: string;
   step?: string;
   blank?: string;
+  mode?: string;
   q?: string;
   category?: string;
 }>;
@@ -54,6 +54,7 @@ export default async function NewContractPage({
   }
 
   const params = await searchParams;
+  const customMode = params.mode === "custom" || params.blank === "1";
   const clients = await listActiveClientsForSelect(db, {
     organizationId: context.organizationId,
   });
@@ -77,7 +78,6 @@ export default async function NewContractPage({
     );
   }
 
-  const blank = params.blank === "1";
   const [publishedTemplates, org, brand] = await Promise.all([
     listPublishedTemplatesForSelect(db, {
       organizationId: context.organizationId,
@@ -89,21 +89,8 @@ export default async function NewContractPage({
   const textureDataUrl = brandImageDataUrl(brand?.textureBytes, brand?.textureContentType);
   const contactLines = pdfBrandFromOrg(brand)?.contactLines ?? [];
 
-  if (blank) {
-    return (
-      <div className="grid gap-4">
-        <p className="text-sm text-ink-muted">
-          This contract will belong only to {context.organizationName}. Blank contracts are not generated from a
-          template.
-        </p>
-        <p className="text-sm">
-          <Link href="/contracts/new" className="text-seal hover:underline">
-            Use the contract builder
-          </Link>
-        </p>
-        <CreateContractForm clients={clients} defaultCurrency={org?.defaultCurrency ?? "USD"} />
-      </div>
-    );
+  if (params.blank === "1" && params.mode !== "custom") {
+    redirect("/contracts/new?mode=custom&step=parties");
   }
 
   const templateId = params.templateId?.trim() || "";
@@ -170,6 +157,7 @@ export default async function NewContractPage({
     requested: requestedStep,
     published: Boolean(published),
     selectedClient: Boolean(selectedClient),
+    custom: customMode,
   });
 
   const pinnedVersion = published?.publishedVersion.version;
@@ -177,16 +165,49 @@ export default async function NewContractPage({
   return (
     <div className="grid min-w-0 gap-4">
       <p className="text-sm text-ink-muted">
-        The builder snapshots a published template version. Later template or catalog edits do not change the
-        contract.
+        {customMode
+          ? "Build a contract from clauses you add. Save a draft, preview, then generate. You can store the structure as a template later."
+          : "The builder snapshots a published template version. Later template or catalog edits do not change the contract."}
       </p>
-      {step === "template" || step === "parties" ? (
+      {step === "choose" || step === "template" || step === "parties" ? (
         <BuilderStepper
           current={step}
           templateId={published?.id}
           templateVersion={pinnedVersion}
           clientId={selectedClient?.id}
+          mode={customMode ? "custom" : "template"}
         />
+      ) : null}
+
+      {step === "choose" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <article className="grid gap-3 border border-line bg-paper-raised p-5">
+            <h2 className="font-serif text-xl">Use template</h2>
+            <p className="text-sm text-ink-muted">
+              Start from a Vellum library template or one of your published templates. You can still disable,
+              edit, and reorder clauses on this contract.
+            </p>
+            <Link
+              href={builderHref({ step: "template" })}
+              className="inline-flex h-10 w-fit items-center rounded-[var(--radius-md)] bg-seal px-3 text-sm font-medium text-paper-raised hover:bg-seal-hover"
+            >
+              Use template
+            </Link>
+          </article>
+          <article className="grid gap-3 border border-line bg-paper-raised p-5">
+            <h2 className="font-serif text-xl">Create custom contract</h2>
+            <p className="text-sm text-ink-muted">
+              Start from a blank agreement. Add parties, fields, and as many clauses as you need. No template is
+              required.
+            </p>
+            <Link
+              href={builderHref({ step: "parties", custom: true })}
+              className="inline-flex h-10 w-fit items-center rounded-[var(--radius-md)] border border-line bg-paper-raised px-3 text-sm font-medium hover:border-line-strong"
+            >
+              Create custom contract
+            </Link>
+          </article>
+        </div>
       ) : null}
 
       {step === "template" ? (
@@ -310,16 +331,16 @@ export default async function NewContractPage({
                   >
                     Continue
                   </button>
-                  <Link href="/contracts/new?blank=1" className="inline-flex h-10 items-center px-3 text-sm text-seal hover:underline">
-                    Create a blank contract
+                  <Link href={builderHref({ step: "choose" })} className="inline-flex h-10 items-center px-3 text-sm text-seal hover:underline">
+                    Create a custom contract
                   </Link>
                 </div>
               </form>
             )}
             {publishedTemplates.length === 0 ? (
               <p className="text-sm">
-                <Link href="/contracts/new?blank=1" className="text-seal hover:underline">
-                  Create a blank contract
+                <Link href={builderHref({ step: "parties", custom: true })} className="text-seal hover:underline">
+                  Create a custom contract
                 </Link>
               </p>
             ) : null}
@@ -327,13 +348,18 @@ export default async function NewContractPage({
         </div>
       ) : null}
 
-      {step === "parties" && published ? (
+      {step === "parties" && (published || customMode) ? (
         <form method="get" className="grid max-w-xl gap-4">
           <input type="hidden" name="step" value="details" />
-          <input type="hidden" name="templateId" value={published.id} />
-          <input type="hidden" name="templateVersion" value={String(published.publishedVersion.version)} />
+          {customMode ? <input type="hidden" name="mode" value="custom" /> : null}
+          {published ? <input type="hidden" name="templateId" value={published.id} /> : null}
+          {published ? (
+            <input type="hidden" name="templateVersion" value={String(published.publishedVersion.version)} />
+          ) : null}
           <p className="text-sm text-ink-muted">
-            Using {published.name} v{published.publishedVersion.version}.
+            {published
+              ? `Using ${published.name} v${published.publishedVersion.version}.`
+              : "Custom contract. Select the client this agreement belongs to."}
           </p>
           <section className="grid gap-1 border border-line bg-paper-raised p-4 text-sm">
             <h3 className="font-serif text-lg">Provider</h3>
@@ -392,11 +418,15 @@ export default async function NewContractPage({
               Continue
             </button>
             <Link
-              href={builderHref({
-                step: "template",
-                templateId: published.id,
-                templateVersion: published.publishedVersion.version,
-              })}
+              href={
+                customMode
+                  ? builderHref({ step: "choose" })
+                  : builderHref({
+                      step: "template",
+                      templateId: published?.id,
+                      templateVersion: published?.publishedVersion.version,
+                    })
+              }
               className="inline-flex h-10 items-center px-3 text-sm text-seal hover:underline"
             >
               Back
@@ -439,6 +469,7 @@ export default async function NewContractPage({
             postalCode: selectedClient.postalCode,
             country: selectedClient.country,
           }}
+          canSaveTemplate={canWriteTemplates}
           template={{
             id: published.id,
             name: published.name,
@@ -462,12 +493,64 @@ export default async function NewContractPage({
           }}
         />
       ) : null}
+
+      {isInnerBuilderStep(step) && customMode && !published && selectedClient && org ? (
+        <ContractBuilderForm
+          defaultCurrency={org.defaultCurrency ?? "USD"}
+          initialStep={step}
+          canSaveTemplate={canWriteTemplates}
+          organization={{
+            name: org.name,
+            contactEmail: org.contactEmail,
+            phone: org.phone,
+            website: org.website,
+            addressLine1: org.addressLine1,
+            addressLine2: org.addressLine2,
+            city: org.city,
+            region: org.region,
+            postalCode: org.postalCode,
+            country: org.country,
+            defaultPaymentTerms: org.defaultPaymentTerms,
+            brandColor: org.brandColor,
+            logoDataUrl,
+            textureDataUrl,
+            contactLines,
+          }}
+          client={{
+            id: selectedClient.id,
+            name: selectedClient.name,
+            company: selectedClient.company,
+            email: selectedClient.email,
+            phone: selectedClient.phone,
+            addressLine1: selectedClient.addressLine1,
+            addressLine2: selectedClient.addressLine2,
+            city: selectedClient.city,
+            region: selectedClient.region,
+            postalCode: selectedClient.postalCode,
+            country: selectedClient.country,
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-function resolveStep(input: { requested: string | undefined; published: boolean; selectedClient: boolean }) {
-  if (!input.published) return "template" as const;
+function resolveStep(input: {
+  requested: string | undefined;
+  published: boolean;
+  selectedClient: boolean;
+  custom: boolean;
+}) {
+  if (input.custom) {
+    if (input.requested === "choose") return "choose" as const;
+    if (input.requested === "parties" || !input.selectedClient) return "parties" as const;
+    if (isInnerBuilderStep(input.requested)) return input.requested;
+    return "details" as const;
+  }
+  if (!input.published) {
+    return input.requested === "template" ? ("template" as const) : ("choose" as const);
+  }
+  if (input.requested === "choose") return "choose" as const;
   if (input.requested === "template") return "template" as const;
   if (input.requested === "parties" || !input.selectedClient) return "parties" as const;
   if (isInnerBuilderStep(input.requested)) return input.requested;

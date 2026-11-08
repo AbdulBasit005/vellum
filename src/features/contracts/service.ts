@@ -6,9 +6,18 @@ import { getPublishedTemplateForOrg } from "@/features/templates/service";
 import { getOrganizationForOrg } from "@/features/organization/service";
 import {
   assertRequiredVariables,
+  renderSnapshotDocument,
   renderTemplateDocument,
   replacementContextFrom,
+  requiredVariablesInSource,
+  unresolvedTemplateTokens,
 } from "@/features/templates/render";
+import {
+  composeSnapshotBody,
+  parseBuilderSnapshotJson,
+  validateSnapshotForGenerate,
+  type ContractBuilderSnapshot,
+} from "@/features/contracts/builder";
 import { ConflictError, NotFoundError } from "@/server/errors";
 import { forOrganization } from "@/server/tenant";
 import {
@@ -190,25 +199,107 @@ async function requireActiveClient(
   return client;
 }
 
-export async function createContract(
+async function renderContractBody(
   db: PrismaClient,
-  input: OrgScope & {
-    actorUserId: string;
+  input: {
+    organizationId: string;
     organizationName: string;
+    client: {
+      name: string;
+      company: string | null;
+      email: string | null;
+      phone: string | null;
+      addressLine1: string | null;
+      addressLine2: string | null;
+      city: string | null;
+      region: string | null;
+      postalCode: string | null;
+      country: string | null;
+    };
     data: ContractInput;
     templateId?: string;
     templateVersion?: number;
     clauseKeys?: string[];
     customVariables?: Record<string, string>;
     customClauses?: Array<{ title: string; body: string }>;
+    builderSnapshot?: ContractBuilderSnapshot;
+    fallbackBody: string;
+    strictSnapshot?: boolean;
   },
 ) {
-  const client = await requireActiveClient(db, input.organizationId, input.data.clientId);
-  const snapshot = snapshotFromInput(input.data, client, input.organizationName);
-
   let templateId: string | null = null;
   let templateVersion: number | null = null;
-  let body = snapshot.body;
+  let body = input.fallbackBody;
+  let builderJson: string | null = null;
+  const strict = Boolean(input.strictSnapshot);
+
+  const organization = await getOrganizationForOrg(db, input.organizationId);
+  const customVariables = {
+    ...(input.builderSnapshot?.customVariables ?? {}),
+    ...(input.customVariables ?? {}),
+  };
+  const context = replacementContextFrom({
+    organizationName: input.organizationName,
+    organization,
+    client: input.client,
+    data: input.data,
+    custom: customVariables,
+  });
+
+  if (input.builderSnapshot) {
+    if (strict) {
+      const validation = validateSnapshotForGenerate(input.builderSnapshot);
+      if (validation.error) {
+        throw new ConflictError(validation.error);
+      }
+    }
+    if (input.templateId) {
+      const published = await getPublishedTemplateForOrg(db, {
+        organizationId: input.organizationId,
+        templateId: input.templateId,
+        version: input.templateVersion,
+      });
+      if (!published) {
+        throw new NotFoundError("Template not found.");
+      }
+      templateId = published.id;
+      templateVersion = published.publishedVersion.version;
+      if (strict) {
+        const composed = composeSnapshotBody(input.builderSnapshot);
+        const missing = requiredVariablesInSource(composed, published.publishedVersion.variables)
+          .filter((variable) => variable.source === "CUSTOM")
+          .filter((variable) => !(customVariables[variable.key] || variable.defaultValue))
+          .map((variable) => variable.key);
+        if (missing.length > 0) {
+          throw new ConflictError("Fill in the required template fields.");
+        }
+      }
+      body = renderSnapshotDocument({
+        snapshot: input.builderSnapshot,
+        context,
+        variables: published.publishedVersion.variables,
+      });
+    } else {
+      body = renderSnapshotDocument({
+        snapshot: input.builderSnapshot,
+        context,
+        variables: [],
+      });
+    }
+    if (strict) {
+      const unresolved = unresolvedTemplateTokens(body);
+      if (unresolved.length > 0) {
+        throw new ConflictError(
+          `Replace unresolved fields before generating: ${unresolved.map((key) => `{{${key}}}`).join(", ")}.`,
+        );
+      }
+    }
+    builderJson = JSON.stringify({
+      ...input.builderSnapshot,
+      customVariables,
+    } satisfies ContractBuilderSnapshot);
+    return { body, templateId, templateVersion, builderJson };
+  }
 
   if (input.templateId) {
     const published = await getPublishedTemplateForOrg(db, {
@@ -222,14 +313,6 @@ export async function createContract(
     const version = published.publishedVersion;
     templateId = published.id;
     templateVersion = version.version;
-    const organization = await getOrganizationForOrg(db, input.organizationId);
-    const context = replacementContextFrom({
-      organizationName: input.organizationName,
-      organization,
-      client,
-      data: input.data,
-      custom: input.customVariables,
-    });
     const missing = assertRequiredVariables(version.body, version.variables, context);
     if (missing.length > 0) {
       throw new ConflictError("Fill in the required template fields.");
@@ -244,12 +327,47 @@ export async function createContract(
     });
   }
 
+  return { body, templateId, templateVersion, builderJson };
+}
+
+export async function createContract(
+  db: PrismaClient,
+  input: OrgScope & {
+    actorUserId: string;
+    organizationName: string;
+    data: ContractInput;
+    templateId?: string;
+    templateVersion?: number;
+    clauseKeys?: string[];
+    customVariables?: Record<string, string>;
+    customClauses?: Array<{ title: string; body: string }>;
+    builderSnapshot?: ContractBuilderSnapshot;
+    strictSnapshot?: boolean;
+  },
+) {
+  const client = await requireActiveClient(db, input.organizationId, input.data.clientId);
+  const snapshot = snapshotFromInput(input.data, client, input.organizationName);
+  const rendered = await renderContractBody(db, {
+    organizationId: input.organizationId,
+    organizationName: input.organizationName,
+    client,
+    data: input.data,
+    templateId: input.templateId,
+    templateVersion: input.templateVersion,
+    clauseKeys: input.clauseKeys,
+    customVariables: input.customVariables,
+    customClauses: input.customClauses,
+    builderSnapshot: input.builderSnapshot,
+    fallbackBody: snapshot.body,
+    strictSnapshot: input.strictSnapshot,
+  });
+
   const contract = await db.$transaction(async (tx) => {
     const created = await tx.contract.create({
       data: {
         organizationId: input.organizationId,
         clientId: client.id,
-        templateId,
+        templateId: rendered.templateId,
         title: snapshot.title,
         description: snapshot.description,
         status: "DRAFT",
@@ -269,9 +387,10 @@ export async function createContract(
         version: 1,
         isImmutable: false,
         isSignedSnapshot: false,
-        templateVersion,
+        templateVersion: rendered.templateVersion,
+        builderJson: rendered.builderJson,
         ...snapshot,
-        body,
+        body: rendered.body,
       },
     });
 
@@ -288,8 +407,8 @@ export async function createContract(
       metadata: {
         title: contract.title,
         version: 1,
-        templateId: templateId ?? undefined,
-        templateVersion: templateVersion ?? undefined,
+        templateId: rendered.templateId ?? undefined,
+        templateVersion: rendered.templateVersion ?? undefined,
       },
     },
     db,
@@ -312,6 +431,9 @@ export async function updateDraftContract(
     organizationName: string;
     contractId: string;
     data: ContractInput;
+    customVariables?: Record<string, string>;
+    builderSnapshot?: ContractBuilderSnapshot;
+    strictSnapshot?: boolean;
   },
 ) {
   const existing = await getContractForOrg(db, input);
@@ -337,6 +459,26 @@ export async function updateDraftContract(
   }
   if (current.isImmutable || current.isSignedSnapshot) {
     throw new ConflictError("This version can no longer be changed.", "CONTRACT_IMMUTABLE");
+  }
+
+  const builderSnapshot = input.builderSnapshot;
+  let nextSnapshot = snapshot;
+  let nextBuilderJson = current.builderJson;
+  if (builderSnapshot) {
+    const rendered = await renderContractBody(db, {
+      organizationId: input.organizationId,
+      organizationName: input.organizationName,
+      client,
+      data: input.data,
+      templateId: existing.templateId ?? undefined,
+      templateVersion: current.templateVersion ?? undefined,
+      customVariables: input.customVariables,
+      builderSnapshot,
+      fallbackBody: snapshot.body,
+      strictSnapshot: input.strictSnapshot,
+    });
+    nextSnapshot = { ...snapshot, body: rendered.body };
+    nextBuilderJson = rendered.builderJson;
   }
 
   await db.$transaction(async (tx) => {
@@ -367,7 +509,7 @@ export async function updateDraftContract(
         isImmutable: false,
         isSignedSnapshot: false,
       },
-      data: snapshot,
+      data: { ...nextSnapshot, builderJson: nextBuilderJson },
     });
     if (versionClaim.count !== 1) {
       throw new ConflictError("This version can no longer be changed.", "CONTRACT_IMMUTABLE");
@@ -410,6 +552,20 @@ export async function issueContract(
   });
   if (!current) {
     throw new NotFoundError("Contract not found.");
+  }
+
+  const snapshot = parseBuilderSnapshotJson(current.builderJson);
+  if (snapshot) {
+    const validation = validateSnapshotForGenerate(snapshot);
+    if (validation.error) {
+      throw new ConflictError(validation.error);
+    }
+  }
+  const unresolved = unresolvedTemplateTokens(current.body);
+  if (unresolved.length > 0) {
+    throw new ConflictError(
+      `Replace unresolved fields before generating: ${unresolved.map((key) => `{{${key}}}`).join(", ")}.`,
+    );
   }
 
   await db.$transaction(async (tx) => {
@@ -500,6 +656,8 @@ export async function reviseContract(
         clientName: current.clientName,
         clientCompany: current.clientCompany,
         organizationName: current.organizationName,
+        templateVersion: current.templateVersion,
+        builderJson: current.builderJson,
         isImmutable: false,
         isSignedSnapshot: false,
       },

@@ -10,6 +10,8 @@ import {
   responseLeaksContract,
 } from "@/features/contracts/access";
 import { getContractForOrg } from "@/features/contracts/service";
+import { snapshotFromTemplate } from "@/features/contracts/builder";
+import { createPublishedTemplateFromBuilder, getPublishedTemplateForOrg } from "@/features/templates/service";
 import { createTestDb, resetDb, seedTwoOrganizations } from "@/test/client-harness";
 
 const SECRET = "Contract Bravo Secret";
@@ -230,5 +232,214 @@ describe("contract permissions and lifecycle", () => {
       contractId: seed.contractB.id,
     });
     expect(leaked).toBeNull();
+  });
+
+  it("creates a custom contract from a builder snapshot without a template", async () => {
+    const seed = await seedContracts();
+    const created = await handleCreateContract(db, seed.sessionOwnerA, {
+      title: "POS Software Rental Agreement",
+      clientId: seed.clientA.id,
+      builderSnapshot: {
+        version: 1,
+        mode: "custom",
+        preamble: "",
+        extraParties: [],
+        customVariables: {},
+        clauses: [
+          {
+            id: "parties",
+            source: "custom",
+            key: "parties",
+            title: "Parties",
+            body: "{{company.name}} and {{client.name}} agree to this rental.",
+            enabled: true,
+          },
+          {
+            id: "fees",
+            source: "custom",
+            key: "fees",
+            title: "Subscription fee",
+            body: "The monthly fee is {{contract.value}}.",
+            enabled: true,
+          },
+        ],
+      },
+    });
+    expect(created.status).toBe(201);
+    if (created.status !== 201) return;
+    expect(created.body.contract.templateId).toBeFalsy();
+    const version = await db.contractVersion.findFirst({
+      where: { contractId: created.body.contract.id, version: 1 },
+    });
+    expect(version?.body).toContain("Northwind");
+    expect(version?.body).toContain("Subscription fee");
+    expect(version?.templateVersion).toBeNull();
+    expect(version?.builderJson).toContain("Subscription fee");
+  });
+
+  it("saves a custom draft with unresolved fields and rejects issuing until they are filled", async () => {
+    const seed = await seedContracts();
+    const created = await handleCreateContract(db, seed.sessionOwnerA, {
+      title: "Incomplete rental",
+      clientId: seed.clientA.id,
+      builderSnapshot: {
+        version: 1,
+        mode: "custom",
+        preamble: "",
+        extraParties: [],
+        customVariables: {},
+        clauses: [
+          {
+            id: "fees",
+            source: "custom",
+            key: "fees",
+            title: "Fees",
+            body: "The fee is {{monthly_fee}}.",
+            enabled: true,
+          },
+        ],
+      },
+    });
+    expect(created.status).toBe(201);
+    if (created.status !== 201) return;
+
+    const draftVersion = await db.contractVersion.findFirst({
+      where: { contractId: created.body.contract.id, version: 1 },
+    });
+    expect(draftVersion?.body).toContain("{{monthly_fee}}");
+
+    const issued = await handleIssueContract(db, seed.sessionOwnerA, created.body.contract.id);
+    expect(issued.status).toBe(409);
+
+    const updated = await handleUpdateContract(db, seed.sessionOwnerA, created.body.contract.id, {
+      title: "Incomplete rental",
+      clientId: seed.clientA.id,
+      customVariables: { monthly_fee: "PKR 25,000" },
+      builderSnapshot: {
+        version: 1,
+        mode: "custom",
+        preamble: "",
+        extraParties: [],
+        customVariables: { monthly_fee: "PKR 25,000" },
+        clauses: [
+          {
+            id: "fees",
+            source: "custom",
+            key: "fees",
+            title: "Fees",
+            body: "The fee is {{monthly_fee}}.",
+            enabled: true,
+          },
+        ],
+      },
+    });
+    expect(updated.status).toBe(200);
+
+    const issuedOk = await handleIssueContract(db, seed.sessionOwnerA, created.body.contract.id);
+    expect(issuedOk.status).toBe(200);
+    const after = await db.contractVersion.findFirst({
+      where: { contractId: created.body.contract.id, version: 1 },
+    });
+    expect(after?.body).toContain("PKR 25,000");
+    expect(after?.body).not.toContain("{{monthly_fee}}");
+  });
+
+  it("rejects issuing a legacy draft with unresolved fields", async () => {
+    const seed = await seedContracts();
+    await db.contractVersion.updateMany({
+      where: { contractId: seed.contractA.id },
+      data: { body: "The fee is {{mystery_fee}}." },
+    });
+    const issued = await handleIssueContract(db, seed.sessionOwnerA, seed.contractA.id);
+    expect(issued.status).toBe(409);
+  });
+
+  it("saves a custom builder as a template and later contracts can still disable clauses", async () => {
+    const seed = await seedContracts();
+    const saved = await createPublishedTemplateFromBuilder(db, {
+      organizationId: seed.orgA.id,
+      actorUserId: seed.ownerA.id,
+      name: "POS Software Rental Agreement",
+      snapshot: {
+        version: 1,
+        mode: "custom",
+        preamble: "",
+        extraParties: [],
+        customVariables: {},
+        clauses: [
+          {
+            id: "parties",
+            source: "custom",
+            key: "parties",
+            title: "Parties",
+            body: "{{company.name}} and {{client.name}}.",
+            enabled: true,
+          },
+          {
+            id: "dev",
+            source: "custom",
+            key: "development",
+            title: "Development services",
+            body: "The Provider will write custom software.",
+            enabled: true,
+          },
+          {
+            id: "fee",
+            source: "custom",
+            key: "subscription",
+            title: "Subscription fee",
+            body: "The Client pays a monthly fee.",
+            enabled: true,
+          },
+        ],
+      },
+    });
+
+    const listed = await db.template.findFirst({
+      where: { id: saved.templateId, organizationId: seed.orgA.id },
+    });
+    expect(listed?.category).toBe("Custom");
+    expect(listed?.status).toBe("PUBLISHED");
+
+    const published = await getPublishedTemplateForOrg(db, {
+      organizationId: seed.orgA.id,
+      templateId: saved.templateId,
+      version: saved.templateVersion,
+    });
+    expect(published).toBeTruthy();
+    if (!published) return;
+
+    const snapshot = snapshotFromTemplate({
+      body: published.publishedVersion.body,
+      clauses: published.publishedVersion.clauses,
+    });
+    expect(snapshot.clauses.map((clause) => clause.title)).toEqual([
+      "Parties",
+      "Development services",
+      "Subscription fee",
+    ]);
+    const development = snapshot.clauses.find((clause) => clause.title === "Development services");
+    if (development) development.enabled = false;
+
+    const created = await handleCreateContract(db, seed.sessionOwnerA, {
+      title: "Rahat Zone POS",
+      clientId: seed.clientA.id,
+      templateId: saved.templateId,
+      templateVersion: saved.templateVersion,
+      builderSnapshot: snapshot,
+    });
+    expect(created.status).toBe(201);
+    if (created.status !== 201) return;
+
+    const version = await db.contractVersion.findFirst({
+      where: { contractId: created.body.contract.id, version: 1 },
+    });
+    expect(version?.body).toContain("Subscription fee");
+    expect(version?.body).not.toContain("The Provider will write custom software.");
+
+    const master = await db.templateClause.findMany({
+      where: { templateId: saved.templateId, organizationId: seed.orgA.id },
+    });
+    expect(master.some((clause) => clause.title === "Development services")).toBe(true);
   });
 });

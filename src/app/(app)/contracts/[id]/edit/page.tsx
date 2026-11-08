@@ -3,8 +3,13 @@ import { notFound } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { PermissionDenied } from "@/components/permission-denied";
 import { EditContractForm } from "@/features/contracts/components/contract-form";
-import { listActiveClientsForSelect } from "@/features/clients/service";
+import { ContractBuilderForm } from "@/features/contracts/components/contract-builder-form";
+import { listActiveClientsForSelect, getClientForOrg } from "@/features/clients/service";
 import { getContractDetailForOrg } from "@/features/contracts/service";
+import { parseBuilderSnapshotJson } from "@/features/contracts/builder";
+import { getPublishedTemplateForOrg } from "@/features/templates/service";
+import { getOrganizationForOrg, loadOrgBrand } from "@/features/organization/service";
+import { brandImageDataUrl, pdfBrandFromOrg } from "@/features/organization/brand";
 import { db } from "@/lib/db";
 import { hasPermission } from "@/lib/permissions";
 import { requireOrganization } from "@/server/session";
@@ -39,6 +44,7 @@ export default async function EditContractPage({
   }
 
   const current = contract.versions.find((version) => version.version === contract.currentVersion);
+  const snapshot = parseBuilderSnapshotJson(current?.builderJson);
   const clients = await listActiveClientsForSelect(db, {
     organizationId: context.organizationId,
   });
@@ -48,6 +54,101 @@ export default async function EditContractPage({
       name: contract.client.name,
       company: contract.client.company,
     });
+  }
+
+  if (snapshot && contract.clientId) {
+    const [org, brand, selectedClient, published] = await Promise.all([
+      getOrganizationForOrg(db, context.organizationId),
+      loadOrgBrand(db, context.organizationId),
+      getClientForOrg(db, { organizationId: context.organizationId, clientId: contract.clientId }),
+      contract.templateId
+        ? getPublishedTemplateForOrg(db, {
+            organizationId: context.organizationId,
+            templateId: contract.templateId,
+            version: current?.templateVersion ?? undefined,
+          })
+        : Promise.resolve(null),
+    ]);
+    if (org && selectedClient) {
+      return (
+        <div className="grid gap-4">
+          <p className="text-sm text-ink-muted">
+            Editing draft v{contract.currentVersion} of {contract.title}. Clause changes apply to this snapshot
+            only.
+          </p>
+          <ContractBuilderForm
+            contractId={contract.id}
+            initialSnapshot={snapshot}
+            canSaveTemplate={hasPermission(context.role, "templates:write")}
+            defaultCurrency={org.defaultCurrency ?? "USD"}
+            template={
+              published
+                ? {
+                    id: published.id,
+                    name: published.name,
+                    jurisdiction: published.publishedVersion.jurisdiction,
+                    publishedVersion: published.publishedVersion.version,
+                    body: published.publishedVersion.body,
+                    clauses: published.publishedVersion.clauses.map((clause) => ({
+                      key: clause.key,
+                      title: clause.title,
+                      body: clause.body,
+                      isRequired: clause.isRequired,
+                      sortOrder: clause.sortOrder,
+                    })),
+                    variables: published.publishedVersion.variables.map((variable) => ({
+                      key: variable.key,
+                      label: variable.label,
+                      source: variable.source,
+                      defaultValue: variable.defaultValue,
+                      required: variable.required,
+                    })),
+                  }
+                : undefined
+            }
+            values={{
+              title: contract.title,
+              description: contract.description,
+              valueCents: contract.valueCents,
+              currency: contract.currency,
+              startDate: contract.startDate,
+              endDate: contract.endDate,
+              paymentTerms: contract.paymentTerms,
+            }}
+            organization={{
+              name: org.name,
+              contactEmail: org.contactEmail,
+              phone: org.phone,
+              website: org.website,
+              addressLine1: org.addressLine1,
+              addressLine2: org.addressLine2,
+              city: org.city,
+              region: org.region,
+              postalCode: org.postalCode,
+              country: org.country,
+              defaultPaymentTerms: org.defaultPaymentTerms,
+              brandColor: org.brandColor,
+              logoDataUrl: brandImageDataUrl(brand?.logoBytes, brand?.logoContentType),
+              textureDataUrl: brandImageDataUrl(brand?.textureBytes, brand?.textureContentType),
+              contactLines: pdfBrandFromOrg(brand)?.contactLines ?? [],
+            }}
+            client={{
+              id: selectedClient.id,
+              name: selectedClient.name,
+              company: selectedClient.company,
+              email: selectedClient.email,
+              phone: selectedClient.phone,
+              addressLine1: selectedClient.addressLine1,
+              addressLine2: selectedClient.addressLine2,
+              city: selectedClient.city,
+              region: selectedClient.region,
+              postalCode: selectedClient.postalCode,
+              country: selectedClient.country,
+            }}
+          />
+        </div>
+      );
+    }
   }
 
   return (

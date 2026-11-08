@@ -93,7 +93,8 @@ export async function updateBrandingAction(
         actorUserId: context.userId,
         file: {
           bytes: Buffer.from(await logo.arrayBuffer()),
-          contentType: logo.type || "image/png",
+          contentType: logo.type || "application/octet-stream",
+          fileName: logo.name,
         },
       });
     } else if (formData.get("removeLogo") === "1") {
@@ -110,7 +111,8 @@ export async function updateBrandingAction(
         actorUserId: context.userId,
         file: {
           bytes: Buffer.from(await texture.arrayBuffer()),
-          contentType: texture.type || "image/png",
+          contentType: texture.type || "application/octet-stream",
+          fileName: texture.name,
         },
       });
     } else if (formData.get("removeTexture") === "1") {

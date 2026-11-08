@@ -2,9 +2,11 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import type { BrandingInput, OrganizationSettingsInput } from "@/features/organization/schema";
-import { storageRoot } from "@/features/clients/files";
+import { joinStoragePath } from "@/features/clients/files";
 import { writeAuditLog } from "@/server/audit";
 import { NotFoundError } from "@/server/errors";
+import { log } from "@/server/log";
+import { normalizeImageContentType } from "@/features/organization/image-type";
 
 export type PublicOrganization = {
   id: string;
@@ -124,16 +126,31 @@ function imageExtension(contentType: string) {
   return "jpg";
 }
 
+function prismaBytes(buffer: Buffer): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(buffer.byteLength);
+  copy.set(buffer);
+  return copy;
+}
+
 function imageContentTypeFromKey(storageKey: string) {
   if (storageKey.endsWith(".png")) return "image/png";
   if (storageKey.endsWith(".webp")) return "image/webp";
   return "image/jpeg";
 }
 
-async function readBrandImage(storageKey: string | null): Promise<{ bytes: Buffer; contentType: string } | null> {
+async function readBrandImage(
+  storageKey: string | null,
+  stored?: { bytes: Uint8Array | Buffer | null; contentType: string | null },
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  if (stored?.bytes && stored.bytes.byteLength > 0) {
+    return {
+      bytes: Buffer.from(stored.bytes),
+      contentType: stored.contentType || imageContentTypeFromKey(storageKey ?? ""),
+    };
+  }
   if (!storageKey) return null;
   try {
-    const bytes = await readFile(path.join(storageRoot(), storageKey));
+    const bytes = await readFile(joinStoragePath(storageKey));
     return { bytes, contentType: imageContentTypeFromKey(storageKey) };
   } catch {
     return null;
@@ -144,8 +161,11 @@ export async function loadOrgBrand(db: PrismaClient, organizationId: string): Pr
   const org = await getOrganizationForOrg(db, organizationId);
   if (!org) return null;
   const [logo, texture] = await Promise.all([
-    readBrandImage(org.logoStorageKey),
-    readBrandImage(org.backgroundTextureStorageKey),
+    readBrandImage(org.logoStorageKey, { bytes: org.logoBytes, contentType: org.logoContentType }),
+    readBrandImage(org.backgroundTextureStorageKey, {
+      bytes: org.textureBytes,
+      contentType: org.textureContentType,
+    }),
   ]);
   return {
     name: org.name,
@@ -230,17 +250,17 @@ export async function updateOrganizationBranding(
 }
 
 const LOGO_MAX_BYTES = 512 * 1024;
-const LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export async function saveOrganizationLogo(
   db: PrismaClient,
   input: {
     organizationId: string;
     actorUserId: string;
-    file: { bytes: Buffer; contentType: string };
+    file: { bytes: Buffer; contentType: string; fileName?: string };
   },
 ) {
-  if (!LOGO_TYPES.has(input.file.contentType)) {
+  const contentType = normalizeImageContentType(input.file.contentType, input.file.fileName);
+  if (!contentType) {
     throw new Error("Logo must be a PNG, JPEG, or WebP image.");
   }
   if (input.file.bytes.byteLength > LOGO_MAX_BYTES) {
@@ -250,15 +270,22 @@ export async function saveOrganizationLogo(
   const existing = await getOrganizationForOrg(db, input.organizationId);
   if (!existing) throw new NotFoundError("Organization not found.");
 
-  const ext = imageExtension(input.file.contentType);
+  const ext = imageExtension(contentType);
   const storageKey = path.posix.join("branding", input.organizationId, `logo.${ext}`);
-  const absDir = path.join(storageRoot(), "branding", input.organizationId);
-  await mkdir(absDir, { recursive: true });
-  await writeFile(path.join(storageRoot(), storageKey), input.file.bytes);
+  const absDir = joinStoragePath("branding", input.organizationId);
+  try {
+    await mkdir(absDir, { recursive: true });
+    await writeFile(joinStoragePath(storageKey), input.file.bytes);
+  } catch (error) {
+    log.warn("branding.logo_disk_write_failed", {
+      organizationId: input.organizationId,
+      message: error instanceof Error ? error.message : "write failed",
+    });
+  }
 
   if (existing.logoStorageKey && existing.logoStorageKey !== storageKey) {
     try {
-      await unlink(path.join(storageRoot(), existing.logoStorageKey));
+      await unlink(joinStoragePath(existing.logoStorageKey));
     } catch {
       // ignore missing old logo
     }
@@ -266,7 +293,11 @@ export async function saveOrganizationLogo(
 
   const updated = await db.organization.update({
     where: { id: input.organizationId },
-    data: { logoStorageKey: storageKey },
+    data: {
+      logoStorageKey: storageKey,
+      logoBytes: prismaBytes(input.file.bytes),
+      logoContentType: contentType,
+    },
   });
 
   await writeAuditLog(
@@ -292,14 +323,14 @@ export async function clearOrganizationLogo(
   if (!existing) throw new NotFoundError("Organization not found.");
   if (existing.logoStorageKey) {
     try {
-      await unlink(path.join(storageRoot(), existing.logoStorageKey));
+      await unlink(joinStoragePath(existing.logoStorageKey));
     } catch {
       // ignore
     }
   }
   const updated = await db.organization.update({
     where: { id: input.organizationId },
-    data: { logoStorageKey: null },
+    data: { logoStorageKey: null, logoBytes: null, logoContentType: null },
   });
   await writeAuditLog(
     {
@@ -316,17 +347,17 @@ export async function clearOrganizationLogo(
 }
 
 const TEXTURE_MAX_BYTES = 1024 * 1024;
-const TEXTURE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export async function saveOrganizationTexture(
   db: PrismaClient,
   input: {
     organizationId: string;
     actorUserId: string;
-    file: { bytes: Buffer; contentType: string };
+    file: { bytes: Buffer; contentType: string; fileName?: string };
   },
 ) {
-  if (!TEXTURE_TYPES.has(input.file.contentType)) {
+  const contentType = normalizeImageContentType(input.file.contentType, input.file.fileName);
+  if (!contentType) {
     throw new Error("Texture must be a PNG, JPEG, or WebP image.");
   }
   if (input.file.bytes.byteLength > TEXTURE_MAX_BYTES) {
@@ -336,15 +367,22 @@ export async function saveOrganizationTexture(
   const existing = await getOrganizationForOrg(db, input.organizationId);
   if (!existing) throw new NotFoundError("Organization not found.");
 
-  const ext = imageExtension(input.file.contentType);
+  const ext = imageExtension(contentType);
   const storageKey = path.posix.join("branding", input.organizationId, `texture.${ext}`);
-  const absDir = path.join(storageRoot(), "branding", input.organizationId);
-  await mkdir(absDir, { recursive: true });
-  await writeFile(path.join(storageRoot(), storageKey), input.file.bytes);
+  const absDir = joinStoragePath("branding", input.organizationId);
+  try {
+    await mkdir(absDir, { recursive: true });
+    await writeFile(joinStoragePath(storageKey), input.file.bytes);
+  } catch (error) {
+    log.warn("branding.texture_disk_write_failed", {
+      organizationId: input.organizationId,
+      message: error instanceof Error ? error.message : "write failed",
+    });
+  }
 
   if (existing.backgroundTextureStorageKey && existing.backgroundTextureStorageKey !== storageKey) {
     try {
-      await unlink(path.join(storageRoot(), existing.backgroundTextureStorageKey));
+      await unlink(joinStoragePath(existing.backgroundTextureStorageKey));
     } catch {
       // ignore missing old texture
     }
@@ -352,7 +390,11 @@ export async function saveOrganizationTexture(
 
   const updated = await db.organization.update({
     where: { id: input.organizationId },
-    data: { backgroundTextureStorageKey: storageKey },
+    data: {
+      backgroundTextureStorageKey: storageKey,
+      textureBytes: prismaBytes(input.file.bytes),
+      textureContentType: contentType,
+    },
   });
 
   await writeAuditLog(
@@ -378,14 +420,14 @@ export async function clearOrganizationTexture(
   if (!existing) throw new NotFoundError("Organization not found.");
   if (existing.backgroundTextureStorageKey) {
     try {
-      await unlink(path.join(storageRoot(), existing.backgroundTextureStorageKey));
+      await unlink(joinStoragePath(existing.backgroundTextureStorageKey));
     } catch {
       // ignore
     }
   }
   const updated = await db.organization.update({
     where: { id: input.organizationId },
-    data: { backgroundTextureStorageKey: null },
+    data: { backgroundTextureStorageKey: null, textureBytes: null, textureContentType: null },
   });
   await writeAuditLog(
     {

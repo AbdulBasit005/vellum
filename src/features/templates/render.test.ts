@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeTemplateBody, renderTemplateDocument } from "@/features/templates/render";
+import { composeTemplateBody, renderSnapshotDocument, renderTemplateDocument } from "@/features/templates/render";
 
 const clauses = [
   { key: "scope", title: "Scope", body: "Work is limited to {{contract.title}}.", isRequired: true, sortOrder: 0 },
@@ -75,5 +75,59 @@ describe("renderTemplateDocument", () => {
     });
     expect(rendered).toBe("Signer: .");
     expect(rendered).not.toContain("{{company.name}}");
+  });
+
+  it("renders only enabled snapshot clauses in instance order", () => {
+    const rendered = renderSnapshotDocument({
+      snapshot: {
+        version: 1,
+        mode: "template",
+        preamble: "",
+        extraParties: [],
+        customVariables: {},
+        clauses: [
+          {
+            id: "a",
+            source: "template",
+            key: "fees",
+            title: "Fees",
+            body: "Fee: {{contract.value}}.",
+            enabled: true,
+          },
+          {
+            id: "b",
+            source: "template",
+            key: "services",
+            title: "Services",
+            body: "Development services.",
+            enabled: false,
+          },
+          {
+            id: "c",
+            source: "custom",
+            key: "ownership",
+            title: "No software ownership",
+            body: "Subscription does not transfer ownership.",
+            enabled: true,
+          },
+        ],
+      },
+      variables: [],
+      context: {
+        client: { name: "Acme", company: null, email: null, phone: null, address: "" },
+        company: { name: "Northwind", email: "", phone: "", website: "", address: "" },
+        contract: {
+          title: "POS rental",
+          value: "$2,000.00",
+          startDate: "",
+          endDate: "",
+          paymentTerms: "",
+        },
+        custom: {},
+      },
+    });
+    expect(rendered).toContain("Fee: $2,000.00.");
+    expect(rendered).toContain("No software ownership");
+    expect(rendered).not.toContain("Development services.");
   });
 });

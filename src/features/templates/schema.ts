@@ -64,3 +64,10 @@ export const libraryInstallSchema = z.object({
 });
 
 export type LibraryInstallInput = z.infer<typeof libraryInstallSchema>;
+
+export const saveTemplateFromBuilderSchema = z.object({
+  name: z.string().trim().min(2, "Enter a template name.").max(120),
+  description: optionalText(2000),
+});
+
+export type SaveTemplateFromBuilderInput = z.infer<typeof saveTemplateFromBuilderSchema>;

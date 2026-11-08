@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { authorizeApiRequest, type ApiAuthIdentity } from "@/server/api-auth";
 import { ConflictError, NotFoundError } from "@/server/errors";
 import { contractInputSchema, customClausesInputSchema, type ContractInput } from "@/features/contracts/schema";
+import { parseBuilderSnapshot } from "@/features/contracts/builder";
 import {
   cancelContract,
   completeContract,
@@ -117,6 +118,7 @@ export async function handleCreateContract(
       clauseKeys: extras.clauseKeys,
       customVariables: extras.customVariables,
       customClauses: extras.customClauses,
+      builderSnapshot: extras.builderSnapshot,
     });
     return { status: 201, body: { contract: toPublicContract(contract) } };
   } catch (error) {
@@ -147,12 +149,15 @@ export async function handleUpdateContract(
   }
 
   try {
+    const extras = templateCreateFrom(raw);
     const contract = await updateDraftContract(db, {
       organizationId: authz.organizationId,
       organizationName: authz.organizationName,
       actorUserId: authz.userId,
       contractId,
       data: parsed.data satisfies ContractInput,
+      builderSnapshot: extras.builderSnapshot,
+      customVariables: extras.customVariables,
     });
     if (!contract) {
       return { status: 404, body: publicError(NOT_FOUND) };
@@ -272,7 +277,9 @@ function templateCreateFrom(raw: Record<string, unknown>) {
     if (parsed.success) customClauses = parsed.data;
   }
 
-  return { templateId, templateVersion, clauseKeys, customVariables, customClauses };
+  const builderSnapshot = parseBuilderSnapshot(raw.builderSnapshot);
+
+  return { templateId, templateVersion, clauseKeys, customVariables, customClauses, builderSnapshot: builderSnapshot ?? undefined };
 }
 
 export function responseLeaksContract(body: unknown, secret: string) {

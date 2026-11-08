@@ -14,6 +14,8 @@ import { listContracts } from "@/features/contracts/service";
 import { contractStatusLabel, contractStatusTone } from "@/features/contracts/status";
 import { listInvoices } from "@/features/invoices/service";
 import { invoiceStatusLabel, invoiceStatusTone } from "@/features/invoices/status";
+import { listQuotations } from "@/features/quotations/service";
+import { quotationStatusLabel, quotationStatusTone } from "@/features/quotations/status";
 import { db } from "@/lib/db";
 import { formatBytes, formatDate, formatMoney } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
@@ -26,6 +28,7 @@ const tabs = [
   { id: "overview", label: "Overview" },
   { id: "contracts", label: "Contracts" },
   { id: "invoices", label: "Invoices" },
+  { id: "quotations", label: "Quotations" },
   { id: "contacts", label: "Contacts" },
   { id: "notes", label: "Notes" },
   { id: "documents", label: "Documents" },
@@ -71,6 +74,15 @@ export default async function ClientDetailPage({
   const clientInvoices =
     tab === "invoices" && hasPermission(context.role, "invoices:read")
       ? await listInvoices(db, {
+          organizationId: context.organizationId,
+          clientId: id,
+          page: 1,
+        })
+      : null;
+
+  const clientQuotations =
+    tab === "quotations" && hasPermission(context.role, "quotations:read")
+      ? await listQuotations(db, {
           organizationId: context.organizationId,
           clientId: id,
           page: 1,
@@ -148,6 +160,17 @@ export default async function ClientDetailPage({
           />
         ) : (
           <PermissionDenied title="You cannot view invoices" />
+        )
+      ) : null}
+      {tab === "quotations" ? (
+        hasPermission(context.role, "quotations:read") ? (
+          <ClientQuotations
+            clientId={client.id}
+            canWrite={hasPermission(context.role, "quotations:write")}
+            result={clientQuotations}
+          />
+        ) : (
+          <PermissionDenied title="You cannot view quotations" />
         )
       ) : null}
       {tab === "contacts" ? (
@@ -340,6 +363,81 @@ function ClientInvoices({
             className="text-sm text-seal hover:underline"
           >
             Create another invoice
+          </Link>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+function ClientQuotations({
+  clientId,
+  canWrite,
+  result,
+}: {
+  clientId: string;
+  canWrite: boolean;
+  result: {
+    items: Array<{
+      id: string;
+      number: string;
+      title: string;
+      status: string;
+      totalCents: number;
+      currency: string;
+      validUntil: Date | null;
+    }>;
+    total: number;
+  } | null;
+}) {
+  const items = result?.items ?? [];
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        title="No quotations yet"
+        description="Create a quotation for this client from Quotations."
+        action={
+          canWrite ? (
+            <Link
+              href={`/quotations/new?clientId=${encodeURIComponent(clientId)}`}
+              className="inline-flex h-10 items-center rounded-[var(--radius-md)] bg-seal px-3 text-sm font-medium text-paper-raised hover:bg-seal-hover"
+            >
+              Create Quotation
+            </Link>
+          ) : null
+        }
+      />
+    );
+  }
+
+  return (
+    <ul className="grid gap-2">
+      {items.map((quotation) => (
+        <li
+          key={quotation.id}
+          className="flex flex-wrap items-center justify-between gap-3 border border-line bg-paper-raised px-3 py-2"
+        >
+          <div className="min-w-0">
+            <Link href={`/quotations/${quotation.id}`} className="font-medium text-seal hover:underline">
+              {quotation.number}
+            </Link>
+            <p className="text-xs text-ink-muted">
+              {quotation.title} · {formatMoney(quotation.totalCents, quotation.currency)}
+              {quotation.validUntil ? ` · valid ${formatDate(quotation.validUntil)}` : ""}
+            </p>
+          </div>
+          <Badge tone={quotationStatusTone(quotation.status)}>
+            {quotationStatusLabel(quotation.status)}
+          </Badge>
+        </li>
+      ))}
+      {canWrite ? (
+        <li>
+          <Link
+            href={`/quotations/new?clientId=${encodeURIComponent(clientId)}`}
+            className="text-sm text-seal hover:underline"
+          >
+            Create another quotation
           </Link>
         </li>
       ) : null}

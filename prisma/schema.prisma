@@ -53,7 +53,11 @@ model Organization {
   bankIban             String?
   bankSwiftOrBic       String?
   logoStorageKey              String?
+  logoBytes                   Bytes?
+  logoContentType             String?
   backgroundTextureStorageKey String?
+  textureBytes                Bytes?
+  textureContentType          String?
   brandColor                  String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
@@ -75,6 +79,7 @@ model Organization {
   documents     Document[]
   invoices      Invoice[]
   payments      Payment[]
+  quotations    Quotation[]
   employees     Employee[]
   salarySlips   SalarySlip[]
   notifications            Notification[]
@@ -172,6 +177,7 @@ model Client {
   contracts    Contract[]
   invoices     Invoice[]
   payments     Payment[]
+  quotations   Quotation[]
 
   @@index([organizationId, deletedAt])
   @@index([organizationId, status])
@@ -357,6 +363,7 @@ model ContractVersion {
   generatedAt      DateTime  @default(now())
   isImmutable      Boolean   @default(false)
   isSignedSnapshot Boolean   @default(false)
+  builderJson      String?
 
   contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
   signatures Signature[]
@@ -609,6 +616,48 @@ model Payment {
   @@index([organizationId, invoiceId])
   @@index([organizationId, clientId])
   @@index([organizationId, status])
+}
+
+model Quotation {
+  id                   String    @id @default(cuid())
+  organizationId       String
+  clientId             String
+  number               String
+  status               String    @default("DRAFT")
+  currency             String    @default("USD")
+  title                String
+  subject              String?
+  introBody            String?
+  closingBody          String?
+  recipientTitle       String?
+  signatoryName        String?
+  signatoryTitle       String?
+  validUntil           DateTime?
+  issuedAt             DateTime?
+  serviceChargeCents   Int       @default(0)
+  packagesJson         String
+  servicesTitle        String?
+  servicesIntro        String?
+  servicesJson         String
+  termsJson            String
+  subtotalCents        Int       @default(0)
+  totalCents           Int       @default(0)
+  clientName           String?
+  clientCompany        String?
+  clientEmail          String?
+  clientAddress        String?
+  organizationName     String?
+  deletedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, number])
+  @@index([organizationId, deletedAt])
+  @@index([organizationId, status, deletedAt])
+  @@index([organizationId, clientId, deletedAt])
 }
 
 model Employee {

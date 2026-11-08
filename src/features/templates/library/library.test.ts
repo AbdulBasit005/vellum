@@ -6,6 +6,7 @@ import {
   listLibraryTemplates,
   searchLibraryTemplates,
   serializeServicesTable,
+  parseServicesTable,
 } from "@/features/templates/library";
 
 describe("professional template catalog", () => {
@@ -44,5 +45,17 @@ describe("serializeServicesTable", () => {
     ]);
     expect(table).toContain("| Service | Description | Quantity | Rate | Total |");
     expect(table).toContain("| Campaign | Q3 launch | 2 | $1,000.00 | $2,000.00 |");
+  });
+
+  it("round-trips filled rows and ignores the empty placeholder", () => {
+    const table = serializeServicesTable([
+      { description: "POS license", detail: "Monthly", quantity: "1", rate: "25000", total: "25000" },
+    ]);
+    expect(parseServicesTable(table)).toEqual([
+      { description: "POS license", detail: "Monthly", quantity: "1", rate: "25000", total: "25000" },
+    ]);
+    expect(parseServicesTable(serializeServicesTable([{ description: "", detail: "", quantity: "1", rate: "", total: "" }]))).toEqual([
+      { description: "", detail: "", quantity: "1", rate: "", total: "" },
+    ]);
   });
 });

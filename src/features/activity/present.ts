@@ -66,6 +66,8 @@ export function entityTypeLabel(entityType: string) {
       return "Template";
     case "invoice":
       return "Invoice";
+    case "quotation":
+      return "Quotation";
     case "payment":
       return "Payment";
     case "employee":
@@ -124,6 +126,13 @@ export function actionLabel(action: string) {
     "invoice.pdf_downloaded": "Invoice PDF downloaded",
     "invoice.payment_recorded": "Payment recorded on invoice",
     "invoice.payment_reversed": "Payment reversed on invoice",
+    "quotation.created": "Quotation created",
+    "quotation.edited": "Quotation edited",
+    "quotation.issued": "Quotation issued",
+    "quotation.accepted": "Quotation accepted",
+    "quotation.declined": "Quotation declined",
+    "quotation.voided": "Quotation voided",
+    "quotation.pdf_downloaded": "Quotation PDF downloaded",
     "payment.recorded": "Payment recorded",
     "payment.reversed": "Payment reversed",
     "payment.receipt_downloaded": "Receipt downloaded",
@@ -230,6 +239,7 @@ function hrefFor(entityType: string, entityId: string) {
     contract: `/contracts/${entityId}`,
     template: `/templates/${entityId}`,
     invoice: `/invoices/${entityId}`,
+    quotation: `/quotations/${entityId}`,
     payment: `/payments/${entityId}`,
     employee: `/employees/${entityId}`,
     salary_slip: `/employees/slips/${entityId}`,
@@ -317,6 +327,20 @@ function headlineFor(action: string, actor: string, resource: string) {
       return `${actor} recorded a payment on ${resource}`;
     case "invoice.payment_reversed":
       return `${actor} reversed a payment on ${resource}`;
+    case "quotation.created":
+      return `${actor} created ${resource}`;
+    case "quotation.edited":
+      return `${actor} edited ${resource}`;
+    case "quotation.issued":
+      return `${actor} issued ${resource}`;
+    case "quotation.accepted":
+      return `${actor} accepted ${resource}`;
+    case "quotation.declined":
+      return `${actor} declined ${resource}`;
+    case "quotation.voided":
+      return `${actor} voided ${resource}`;
+    case "quotation.pdf_downloaded":
+      return `${actor} downloaded the PDF for ${resource}`;
     case "payment.recorded":
       return `${actor} recorded ${resource}`;
     case "payment.reversed":

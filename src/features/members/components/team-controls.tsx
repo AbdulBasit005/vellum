@@ -192,7 +192,7 @@ export function InvitationActions({ invitationId, email }: { invitationId: strin
         variant="secondary"
         size="sm"
         pending={resendPending}
-        disabled={cancelPending}
+        disabled={cancelPending || resendPending}
         onClick={() => {
           startResend(async () => {
             const result = await resendInvitationAction(invitationId);
@@ -211,20 +211,21 @@ export function InvitationActions({ invitationId, email }: { invitationId: strin
         variant="ghost"
         size="sm"
         pending={cancelPending}
-        disabled={resendPending}
+        disabled={cancelPending || resendPending}
         onClick={() => {
           void (async () => {
             const ok = await confirm({
               title: "Cancel invitation?",
               description: `The invite to ${email} will stop working.`,
               confirmLabel: "Cancel invitation",
+              cancelLabel: "Keep invitation",
               tone: "danger",
             });
             if (!ok) return;
             startCancel(async () => {
               const result = await cancelInvitationAction(invitationId);
               pushToast({
-                title: result.error ?? "Invitation cancelled",
+                title: result.error ?? result.message ?? "Invitation cancelled",
                 tone: result.error ? "danger" : "success",
               });
               if (!result.error) router.refresh();
@@ -232,7 +233,7 @@ export function InvitationActions({ invitationId, email }: { invitationId: strin
           })();
         }}
       >
-        Cancel
+        Cancel invite
       </Button>
     </div>
   );

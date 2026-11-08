@@ -6,6 +6,7 @@ const protectedPrefixes = [
   "/contracts",
   "/templates",
   "/invoices",
+  "/quotations",
   "/payments",
   "/employees",
   "/documents",

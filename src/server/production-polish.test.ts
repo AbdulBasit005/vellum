@@ -7,7 +7,7 @@ import { checkSignInRateLimit, recordSignInFailure } from "@/server/rate-limit/g
 import { formatMoney } from "@/lib/format";
 import { notificationCopy } from "@/features/notifications/copy";
 import { appOrigin } from "@/server/app-origin";
-import { emailDeliversToInbox } from "@/server/email";
+import { emailDeliversToInbox, isDeliverableFromAddress } from "@/server/email";
 
 afterEach(() => {
   setRateLimitStoreForTests(null);
@@ -80,13 +80,26 @@ describe("APP_ORIGIN", () => {
 
 describe("email delivery mode", () => {
   it("treats console as development-only and resend as inbox delivery", () => {
-    const previous = process.env.EMAIL_PROVIDER;
+    const previousProvider = process.env.EMAIL_PROVIDER;
+    const previousKey = process.env.RESEND_API_KEY;
     process.env.EMAIL_PROVIDER = "console";
     expect(emailDeliversToInbox()).toBe(false);
     process.env.EMAIL_PROVIDER = "resend";
+    process.env.RESEND_API_KEY = "re_replace_me";
+    expect(emailDeliversToInbox()).toBe(false);
+    process.env.RESEND_API_KEY = "re_live_abcdefghijklmnopqrstuvwxyz";
     expect(emailDeliversToInbox()).toBe(true);
-    if (previous == null) delete process.env.EMAIL_PROVIDER;
-    else process.env.EMAIL_PROVIDER = previous;
+    if (previousProvider == null) delete process.env.EMAIL_PROVIDER;
+    else process.env.EMAIL_PROVIDER = previousProvider;
+    if (previousKey == null) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+  });
+
+  it("rejects localhost and quoted-invalid From addresses", () => {
+    expect(isDeliverableFromAddress("Vellum <noreply@localhost>")).toBe(false);
+    expect(isDeliverableFromAddress("noreply@localhost")).toBe(false);
+    expect(isDeliverableFromAddress("Vellum <noreply@nexelix.co>")).toBe(true);
+    expect(isDeliverableFromAddress("noreply@nexelix.co")).toBe(true);
   });
 });
 

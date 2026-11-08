@@ -9,14 +9,19 @@ import { AuthorizationError } from "@/server/session";
 import { ConflictError, NotFoundError } from "@/server/errors";
 import { requirePermission } from "@/server/session";
 import { contractInputSchema, customClausesInputSchema } from "@/features/contracts/schema";
+import { parseBuilderSnapshot } from "@/features/contracts/builder";
 import {
   cancelContract,
   completeContract,
   createContract,
+  getContractDetailForOrg,
   issueContract,
   reviseContract,
   updateDraftContract,
 } from "@/features/contracts/service";
+import { createPublishedTemplateFromBuilder } from "@/features/templates/service";
+import { parseBuilderSnapshotJson } from "@/features/contracts/builder";
+import { saveTemplateFromBuilderSchema } from "@/features/templates/schema";
 
 function clean(value: FormDataEntryValue | null) {
   if (typeof value !== "string") return undefined;
@@ -36,6 +41,16 @@ function formObject(formData: FormData) {
     paymentTerms: clean(formData.get("paymentTerms")),
     body: clean(formData.get("body")),
   };
+}
+
+function parseBuilderSnapshotFromForm(formData: FormData) {
+  const raw = formData.get("builderSnapshot");
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  try {
+    return parseBuilderSnapshot(JSON.parse(raw) as unknown) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function parseCustomClausesFromForm(formData: FormData) {
@@ -79,6 +94,8 @@ export async function createContractAction(
     const pinnedVersion = versionRaw ? Number.parseInt(versionRaw, 10) : Number.NaN;
 
     const customClauses = parseCustomClausesFromForm(formData);
+    const builderSnapshot = parseBuilderSnapshotFromForm(formData);
+    const issueNow = formData.get("intent") === "issue";
 
     const contract = await createContract(db, {
       organizationId: context.organizationId,
@@ -92,8 +109,17 @@ export async function createContractAction(
         .filter((item): item is string => typeof item === "string" && Boolean(item.trim())),
       customVariables: Object.keys(customVariables).length ? customVariables : undefined,
       customClauses,
+      builderSnapshot,
+      strictSnapshot: issueNow,
     });
     revalidateWorkspace(["/contracts"]);
+    if (issueNow) {
+      await issueContract(db, {
+        organizationId: context.organizationId,
+        actorUserId: context.userId,
+        contractId: contract.id,
+      });
+    }
     redirect(`/contracts/${contract.id}`);
   } catch (error) {
     if (
@@ -118,14 +144,33 @@ export async function updateDraftContractAction(
     const parsed = contractInputSchema.safeParse(formObject(formData));
     if (!parsed.success) return fieldErrorsFrom(parsed.error);
 
+    const customVariables: Record<string, string> = {};
+    for (const [key, value] of formData.entries()) {
+      if (key.startsWith("custom.") && typeof value === "string" && value.trim()) {
+        customVariables[key.slice("custom.".length)] = value.trim();
+      }
+    }
+    const builderSnapshot = parseBuilderSnapshotFromForm(formData);
+    const issueNow = formData.get("intent") === "issue";
+
     await updateDraftContract(db, {
       organizationId: context.organizationId,
       organizationName: context.organizationName,
       actorUserId: context.userId,
       contractId,
       data: parsed.data,
+      customVariables: Object.keys(customVariables).length ? customVariables : undefined,
+      builderSnapshot,
+      strictSnapshot: issueNow,
     });
     revalidateWorkspace([`/contracts/${contractId}`]);
+    if (issueNow) {
+      await issueContract(db, {
+        organizationId: context.organizationId,
+        actorUserId: context.userId,
+        contractId,
+      });
+    }
     redirect(`/contracts/${contractId}`);
   } catch (error) {
     if (
@@ -216,4 +261,90 @@ export async function cancelContractAction(
     cancelContract,
     "Unable to cancel the contract right now. Please try again.",
   );
+}
+
+export async function saveBuilderAsTemplateAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    await requirePermission("templates:write");
+    const context = await requirePermission("contracts:write");
+    const parsed = saveTemplateFromBuilderSchema.safeParse({
+      name: clean(formData.get("templateName")) ?? clean(formData.get("title")),
+      description: clean(formData.get("description")),
+    });
+    if (!parsed.success) return fieldErrorsFrom(parsed.error);
+    const snapshot = parseBuilderSnapshotFromForm(formData);
+    if (!snapshot) {
+      return { error: "Add at least one clause before saving a template." };
+    }
+    const template = await createPublishedTemplateFromBuilder(db, {
+      organizationId: context.organizationId,
+      actorUserId: context.userId,
+      name: parsed.data.name,
+      description: parsed.data.description,
+      snapshot,
+    });
+    revalidateWorkspace(["/templates", "/contracts/new"]);
+    redirect(`/templates/${template.templateId}`);
+  } catch (error) {
+    if (
+      error instanceof AuthorizationError ||
+      error instanceof NotFoundError ||
+      error instanceof ConflictError
+    ) {
+      return { error: error.message };
+    }
+    if (isRedirect(error)) throw error;
+    return { error: userFacingError(error, "Unable to save the template right now. Please try again.") };
+  }
+}
+
+export async function saveContractAsTemplateAction(
+  contractId: string,
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    await requirePermission("templates:write");
+    const context = await requirePermission("contracts:write");
+    const parsed = saveTemplateFromBuilderSchema.safeParse({
+      name: clean(formData.get("templateName")),
+      description: clean(formData.get("description")),
+    });
+    if (!parsed.success) return fieldErrorsFrom(parsed.error);
+
+    const contract = await getContractDetailForOrg(db, {
+      organizationId: context.organizationId,
+      contractId,
+    });
+    if (!contract) {
+      throw new NotFoundError("Contract not found.");
+    }
+    const current = contract.versions.find((version) => version.version === contract.currentVersion);
+    const snapshot = parseBuilderSnapshotJson(current?.builderJson);
+    if (!snapshot) {
+      return { error: "This contract does not have a reusable clause snapshot." };
+    }
+    const template = await createPublishedTemplateFromBuilder(db, {
+      organizationId: context.organizationId,
+      actorUserId: context.userId,
+      name: parsed.data.name,
+      description: parsed.data.description,
+      snapshot,
+    });
+    revalidateWorkspace(["/templates", `/contracts/${contractId}`]);
+    redirect(`/templates/${template.templateId}`);
+  } catch (error) {
+    if (
+      error instanceof AuthorizationError ||
+      error instanceof NotFoundError ||
+      error instanceof ConflictError
+    ) {
+      return { error: error.message };
+    }
+    if (isRedirect(error)) throw error;
+    return { error: userFacingError(error, "Unable to save the template right now. Please try again.") };
+  }
 }

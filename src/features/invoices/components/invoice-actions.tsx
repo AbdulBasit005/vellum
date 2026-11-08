@@ -58,29 +58,33 @@ function LifecycleForm({
   const [busy, startTransition] = useTransition();
 
   return (
-    <form
-      className="contents"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const formData = new FormData(event.currentTarget);
-        startTransition(async () => {
-          if (confirmTitle) {
-            const ok = await confirm({
-              title: confirmTitle,
-              description: confirmDescription,
-              confirmLabel: confirmLabel ?? label,
-              tone,
-            });
-            if (!ok) return;
-          }
-          await formAction(formData);
-        });
-      }}
-    >
+    <div className="flex min-w-0 flex-col items-stretch gap-2 sm:items-end">
       {state.error ? <Alert tone="danger" title={state.error} /> : null}
-      <Button type="submit" variant={variant} pending={pending || busy}>
-        {pending || busy ? pendingLabel : label}
-      </Button>
-    </form>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const formData = new FormData(event.currentTarget);
+          void (async () => {
+            if (confirmTitle) {
+              const ok = await confirm({
+                title: confirmTitle,
+                description: confirmDescription,
+                confirmLabel: confirmLabel ?? label,
+                tone,
+              });
+              if (!ok) return;
+            }
+            // Keep the server action inside a sync transition so redirects resolve.
+            startTransition(() => {
+              formAction(formData);
+            });
+          })();
+        }}
+      >
+        <Button type="submit" variant={variant} pending={pending || busy}>
+          {pending || busy ? pendingLabel : label}
+        </Button>
+      </form>
+    </div>
   );
 }

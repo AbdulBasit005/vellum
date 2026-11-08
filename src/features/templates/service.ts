@@ -10,8 +10,9 @@ import {
   type TemplateStatus,
   type TemplateVariableInput,
 } from "@/features/templates/schema";
-import { slugifyVariableKey } from "@/features/templates/variables";
+import { slugifyVariableKey, extractVariableKeys, BUILTIN_VARIABLES } from "@/features/templates/variables";
 import { getLibraryTemplate, isLibraryKey } from "@/features/templates/library";
+import { clausesForSavedTemplate, composeSnapshotBody, type ContractBuilderSnapshot } from "@/features/contracts/builder";
 
 type OrgScope = { organizationId: string };
 
@@ -725,4 +726,113 @@ export async function installLibraryTemplateForOrg(
       name: published.name,
     };
   }
+}
+
+export async function createPublishedTemplateFromBuilder(
+  db: PrismaClient,
+  input: OrgScope & {
+    actorUserId: string;
+    name: string;
+    description?: string;
+    snapshot: ContractBuilderSnapshot;
+  },
+) {
+  const clauses = clausesForSavedTemplate(input.snapshot);
+  if (clauses.length === 0) {
+    throw new ConflictError("Enable at least one clause before saving a template.");
+  }
+  const preamble = input.snapshot.preamble.trim();
+  const composed = composeSnapshotBody({
+    ...input.snapshot,
+    extraParties: [],
+  });
+  const usedKeys = extractVariableKeys(composed);
+  const builtinKeys = new Set(BUILTIN_VARIABLES.map((variable) => variable.key));
+  const customKeys = usedKeys.filter((key) => !builtinKeys.has(key));
+
+  const template = await db.$transaction(async (tx) => {
+    const created = await tx.template.create({
+      data: {
+        organizationId: input.organizationId,
+        name: input.name,
+        description: input.description ?? null,
+        category: "Custom",
+        status: "PUBLISHED",
+        currentVersion: 1,
+        version: 1,
+        body: preamble,
+        isPublished: true,
+      },
+    });
+    const versionRow = await tx.templateVersion.create({
+      data: {
+        organizationId: input.organizationId,
+        templateId: created.id,
+        version: 1,
+        name: created.name,
+        description: created.description,
+        category: created.category,
+        jurisdiction: created.jurisdiction,
+        body: preamble,
+        isImmutable: true,
+      },
+    });
+    if (customKeys.length) {
+      await tx.templateVariable.createMany({
+        data: customKeys.map((key, index) => ({
+          organizationId: input.organizationId,
+          templateId: created.id,
+          templateVersionId: versionRow.id,
+          key,
+          label: key,
+          source: "CUSTOM",
+          defaultValue: input.snapshot.customVariables[key] || null,
+          required: false,
+          sortOrder: index,
+        })),
+      });
+    }
+    await tx.templateClause.createMany({
+      data: clauses.map((clause, index) => ({
+        organizationId: input.organizationId,
+        templateId: created.id,
+        templateVersionId: versionRow.id,
+        key: clause.key,
+        title: clause.title,
+        body: clause.body,
+        isRequired: false,
+        sortOrder: index,
+      })),
+    });
+    return created;
+  });
+
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "template.created",
+      entityType: "template",
+      entityId: template.id,
+      metadata: { name: template.name, version: 1, source: "contract-builder" },
+    },
+    db,
+  );
+  await writeAuditLog(
+    {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "template.published",
+      entityType: "template",
+      entityId: template.id,
+      metadata: { version: 1, source: "contract-builder" },
+    },
+    db,
+  );
+
+  return {
+    templateId: template.id,
+    templateVersion: 1,
+    name: template.name,
+  };
 }

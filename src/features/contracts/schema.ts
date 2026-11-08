@@ -84,3 +84,9 @@ export const customClauseInputSchema = z.object({
 });
 
 export const customClausesInputSchema = z.array(customClauseInputSchema).max(20);
+
+export {
+  contractBuilderSnapshotSchema,
+  extraPartySchema,
+  snapshotClauseSchema,
+} from "@/features/contracts/builder";

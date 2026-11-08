@@ -33,3 +33,24 @@ export function serializeServicesTable(rows: ServiceLine[]): string {
 export function emptyServiceLine(): ServiceLine {
   return { description: "", detail: "", quantity: "1", rate: "", total: "" };
 }
+
+export function parseServicesTable(markdown: string | undefined): ServiceLine[] {
+  if (!markdown?.trim()) return [emptyServiceLine()];
+  const rows: ServiceLine[] = [];
+  for (const line of markdown.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|")) continue;
+    const cells = trimmed.split("|").slice(1, -1).map((cell) => cell.trim());
+    if (cells.length < 5) continue;
+    if (cells[0] === "Service" || cells.every((cell) => /^:?-+:?$/.test(cell))) continue;
+    if (cells[0] === "Professional services" && cells[1]?.startsWith("As described")) continue;
+    rows.push({
+      description: cells[0] === "—" ? "" : (cells[0] ?? ""),
+      detail: cells[1] === "—" ? "" : (cells[1] ?? ""),
+      quantity: cells[2] === "—" ? "1" : (cells[2] ?? "1"),
+      rate: cells[3] === "—" ? "" : (cells[3] ?? ""),
+      total: cells[4] === "—" ? "" : (cells[4] ?? ""),
+    });
+  }
+  return rows.length ? rows : [emptyServiceLine()];
+}

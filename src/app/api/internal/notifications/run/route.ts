@@ -4,6 +4,8 @@ import { processPendingJobs } from "@/features/notifications/process";
 import { enqueueDueNotificationJobs } from "@/features/notifications/scan";
 import { db } from "@/lib/db";
 
+export const maxDuration = 60;
+
 function authorized(request: Request) {
   const header = request.headers.get("authorization") ?? "";
   const candidates = [

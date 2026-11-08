@@ -27,9 +27,11 @@ export type ProcessJobsOptions = {
   provider?: EmailProvider;
 };
 
+const STALE_PROCESSING_MS = 45_000;
+
 export async function processPendingJobs(db: PrismaClient, options: ProcessJobsOptions = {}) {
   const now = options.now ?? new Date();
-  const limit = options.limit ?? NOTIFICATION_JOB_BATCH_SIZE;
+  const limit = options.limit ?? (process.env.VERCEL ? 1 : NOTIFICATION_JOB_BATCH_SIZE);
   const provider = options.provider ?? getEmailProvider();
   const jobs = await claimJobs(db, now, limit);
   let processed = 0;
@@ -41,13 +43,17 @@ export async function processPendingJobs(db: PrismaClient, options: ProcessJobsO
 }
 
 async function claimJobs(db: PrismaClient, now: Date, limit: number) {
+  const staleBefore = new Date(now.getTime() - STALE_PROCESSING_MS);
   return db.$queryRaw<ClaimedJob[]>`
     WITH picked AS (
       SELECT id
       FROM "NotificationJob"
-      WHERE status = 'PENDING'
-        AND "runAfter" <= ${now}
+      WHERE "runAfter" <= ${now}
         AND "attemptCount" < "maxAttempts"
+        AND (
+          status = 'PENDING'
+          OR (status = 'PROCESSING' AND "updatedAt" <= ${staleBefore})
+        )
       ORDER BY "runAfter" ASC
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED

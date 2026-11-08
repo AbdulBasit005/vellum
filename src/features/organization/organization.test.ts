@@ -174,4 +174,21 @@ describe("organization settings authorization and isolation", () => {
     const orgB = await getOrganizationForOrg(db, seed.orgB.id);
     expect(orgB?.backgroundTextureStorageKey).toBeNull();
   });
+
+  it("persists a JPEG logo when the browser reports image/jpg", async () => {
+    const seed = await seedTwoOrganizations(db);
+    const pixel = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const { saveOrganizationLogo, loadOrgBrand } = await import("@/features/organization/service");
+    await saveOrganizationLogo(db, {
+      organizationId: seed.orgA.id,
+      actorUserId: seed.ownerA.id,
+      file: { bytes: pixel, contentType: "image/jpg", fileName: "logo.jpg" },
+    });
+    const brandA = await loadOrgBrand(db, seed.orgA.id);
+    expect(brandA?.logoBytes?.equals(pixel)).toBe(true);
+    expect(brandA?.logoContentType).toBe("image/jpeg");
+  });
 });

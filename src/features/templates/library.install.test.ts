@@ -115,6 +115,69 @@ describe("library template install", () => {
     expect(catalogBody).not.toContain("CATALOG REWRITE MUST NOT LEAK");
   });
 
+  it("stores instance clause selection so a required template clause can be omitted without mutating the template", async () => {
+    const seed = await seedTwoOrganizations(db);
+    const session = { ...seed.sessionOwnerA, organizationName: "Northwind" };
+    const installed = await handleInstallLibraryTemplate(db, session, { sourceKey: "software-development" });
+    expect(installed.status).toBe(201);
+    if (installed.status !== 201) return;
+
+    const created = await handleCreateContract(db, session, {
+      title: "Rahat Zone POS rental",
+      clientId: seed.clientA.id,
+      templateId: installed.body.template.templateId,
+      templateVersion: installed.body.template.templateVersion,
+      builderSnapshot: {
+        version: 1,
+        mode: "template",
+        preamble: "",
+        extraParties: [],
+        customVariables: { jurisdiction: "Pakistan" },
+        clauses: [
+          {
+            id: "parties",
+            source: "body",
+            key: "body.parties",
+            title: "Parties",
+            body: "Provider {{company.name}} and Client {{client.name}}.",
+            enabled: true,
+          },
+          {
+            id: "services",
+            source: "template",
+            key: "services",
+            title: "Services",
+            body: "Development services must not appear.",
+            enabled: false,
+          },
+          {
+            id: "ownership",
+            source: "custom",
+            key: "ownership",
+            title: "Monthly lifetime subscription",
+            body: "Payment of the monthly fee does not transfer ownership.",
+            enabled: true,
+          },
+        ],
+      },
+    });
+    expect(created.status).toBe(201);
+    if (created.status !== 201) return;
+
+    const version = await db.contractVersion.findFirst({
+      where: { contractId: created.body.contract.id, version: 1 },
+    });
+    expect(version?.body).toContain("Monthly lifetime subscription");
+    expect(version?.body).not.toContain("Development services must not appear.");
+    expect(version?.builderJson).toContain("Monthly lifetime subscription");
+
+    const template = await db.template.findFirst({
+      where: { id: installed.body.template.templateId },
+      include: { clauses: true },
+    });
+    expect(template?.clauses.some((clause) => clause.key === "services")).toBe(true);
+  });
+
   it("rejects unknown library keys", async () => {
     const seed = await seedTwoOrganizations(db);
     const result = await handleInstallLibraryTemplate(db, { ...seed.sessionOwnerA, organizationName: "Northwind" }, {

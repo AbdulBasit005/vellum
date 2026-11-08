@@ -194,6 +194,62 @@ describe("contract PDF snapshot integrity", () => {
     expect(pdf.body.buffer.equals(ifLiveTemplate)).toBe(false);
   });
 
+  it("omits disabled builder clauses from the stored body and the PDF", async () => {
+    const seed = await seedTwoOrganizations(db);
+    const session = { ...seed.sessionOwnerA, organizationName: "Northwind" };
+    const created = await handleCreateContract(db, session, {
+      title: "Instance clause PDF",
+      clientId: seed.clientA.id,
+      builderSnapshot: {
+        version: 1,
+        mode: "custom",
+        preamble: "PREAMBLE_INSTANCE_ONLY",
+        extraParties: [],
+        customVariables: {},
+        clauses: [
+          {
+            id: "keep",
+            source: "custom",
+            key: "keep",
+            title: "Keep me",
+            body: "VISIBLE_CLAUSE_KEEP",
+            enabled: true,
+          },
+          {
+            id: "drop",
+            source: "custom",
+            key: "drop",
+            title: "Drop me",
+            body: "HIDDEN_CLAUSE_DROP",
+            enabled: false,
+          },
+        ],
+      },
+    });
+    expect(created.status).toBe(201);
+    if (created.status !== 201) return;
+
+    const version = await db.contractVersion.findFirst({
+      where: { contractId: created.body.contract.id, version: 1 },
+    });
+    expect(version?.body).toContain("PREAMBLE_INSTANCE_ONLY");
+    expect(version?.body).toContain("VISIBLE_CLAUSE_KEEP");
+    expect(version?.body).not.toContain("HIDDEN_CLAUSE_DROP");
+
+    const pdf = await handleGetContractPdf(db, session, created.body.contract.id, { download: true });
+    expect(pdf.status).toBe(200);
+    if (pdf.status !== 200) return;
+
+    const fromStored = await renderContractPdf(documentModelFromSnapshot(snapshotFromVersion(version!)), {
+      brand: pdfBrandFromOrg(await loadOrgBrand(db, seed.orgA.id)),
+    });
+    expect(pdf.body.buffer.equals(fromStored)).toBe(true);
+    const plain = documentPlainText(documentModelFromSnapshot(snapshotFromVersion(version!)));
+    expect(plain).toContain("VISIBLE_CLAUSE_KEEP");
+    expect(plain).not.toContain("HIDDEN_CLAUSE_DROP");
+    expect(plain).toContain("PREAMBLE_INSTANCE_ONLY");
+  });
+
   it("does not write an audit log unless the PDF is downloaded", async () => {
     const seed = await seedPdfContracts();
     await handleGetContractPdf(db, seed.sessionOwnerA, seed.contractA.id, { download: false });

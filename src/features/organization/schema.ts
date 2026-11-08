@@ -60,7 +60,12 @@ export const brandingSchema = z.object({
     .string()
     .trim()
     .optional()
-    .transform((v) => v || undefined)
+    .transform((value) => {
+      if (!value) return undefined;
+      const trimmed = value.trim();
+      if (/^[0-9A-Fa-f]{6}$/.test(trimmed)) return `#${trimmed}`;
+      return trimmed;
+    })
     .refine((v) => !v || /^#[0-9A-Fa-f]{6}$/.test(v), "Use a hex color like #2A4638."),
 });
 

@@ -14,6 +14,12 @@ export const primaryNav: NavItem[] = [
   { href: "/contracts", label: "Contracts", keywords: ["agreements", "documents"] },
   { href: "/templates", label: "Templates", keywords: ["clauses", "forms"] },
   { href: "/invoices", label: "Invoices", keywords: ["billing", "receivables"] },
+  {
+    href: "/quotations",
+    label: "Quotations",
+    keywords: ["quotes", "proposals", "estimates"],
+    permission: "quotations:read",
+  },
   { href: "/payments", label: "Payments", keywords: ["money", "recorded"] },
   {
     href: "/employees",
