@@ -20,6 +20,7 @@ import {
 } from "@/features/contracts/components/builder-stepper";
 import { DocumentPreview } from "@/features/contracts/components/document-preview";
 import { ClauseEditorList } from "@/features/contracts/components/clause-editor";
+import { VariableInsert } from "@/features/contracts/components/variable-insert";
 import {
   duplicateSnapshotClause,
   emptyCustomClause,
