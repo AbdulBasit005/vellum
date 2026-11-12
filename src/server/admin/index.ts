@@ -14,6 +14,7 @@ export { writeAdminAuditLog } from "@/server/admin/audit";
 export { authenticatePlatformAdmin } from "@/server/admin/auth";
 export {
   adminHostGateResponse,
+  adminHostRootRedirect,
   adminHostConfigured,
   isAdminHostRequest,
   isAdminPath,
@@ -21,6 +22,7 @@ export {
   isSingleHostAdminMode,
   parseAllowedIps,
 } from "@/server/admin/host";
+
 export { assertAdminProductionConfig } from "@/server/admin/config";
 export { consumeAdminSignInAttempt, consumeAdminMfaAttempt, hitAdminRateLimit } from "@/server/admin/rate-limit";
 export { provisionPlatformAdmin } from "@/server/admin/provision";

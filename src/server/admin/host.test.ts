@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   adminHostGateResponse,
+  adminHostRootRedirect,
   isAdminHostRequest,
   isAdminPath,
   isIpAllowed,
@@ -45,6 +46,22 @@ describe("admin host isolation", () => {
     process.env.APP_ORIGIN = "https://vellum.vercel.app";
     expect(adminHostGateResponse("vellum.vercel.app", "/admin")).toBeNull();
     expect(adminHostGateResponse("vellum.vercel.app", "/dashboard")).toBeNull();
+  });
+
+  it("redirects admin host root to /admin; blocks cross-host surfaces", () => {
+    process.env.ADMIN_HOST = "admin.nexelix.co";
+    delete process.env.ADMIN_SINGLE_HOST;
+    delete process.env.APP_ORIGIN;
+    const redirect = adminHostRootRedirect(
+      "admin.nexelix.co",
+      "/",
+      "https://admin.nexelix.co/",
+    );
+    expect(redirect?.status).toBe(307);
+    expect(redirect?.headers.get("location")).toBe("https://admin.nexelix.co/admin");
+    expect(adminHostGateResponse("admin.nexelix.co", "/admin")).toBeNull();
+    expect(adminHostGateResponse("admin.nexelix.co", "/dashboard")?.status).toBe(404);
+    expect(adminHostGateResponse("vellum.nexelix.co", "/admin")?.status).toBe(404);
   });
 
   it("enforces optional IP allowlist", () => {

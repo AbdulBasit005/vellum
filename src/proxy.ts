@@ -1,17 +1,28 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig } from "@/lib/auth.config";
-import { adminHostGateResponse, isAdminPath } from "@/server/admin/host";
+import {
+  adminHostGateResponse,
+  adminHostRootRedirect,
+  isAdminPath,
+} from "@/server/admin/host";
 
 const { auth } = NextAuth(authConfig);
 
 /**
- * Host isolation first: admin routes only on ADMIN_HOST; customer routes never on ADMIN_HOST.
- * Then NextAuth for customer session gates. Admin auth is cookie + DB (not NextAuth).
+ * Host isolation first:
+ * - admin.nexelix.co → admin portal only (`/` → `/admin`)
+ * - vellum.nexelix.co → customer app only (`/admin` → 404)
+ * Admin auth is cookie + DB (not NextAuth).
  */
 export const proxy = auth((req) => {
+  const host = req.headers.get("host");
   const pathname = req.nextUrl.pathname;
-  const blocked = adminHostGateResponse(req.headers.get("host"), pathname);
+
+  const rootRedirect = adminHostRootRedirect(host, pathname, req.url);
+  if (rootRedirect) return rootRedirect;
+
+  const blocked = adminHostGateResponse(host, pathname);
   if (blocked) return blocked;
 
   if (isAdminPath(pathname)) {
@@ -25,10 +36,6 @@ export const proxy = auth((req) => {
 
 export const config = {
   matcher: [
-    /*
-     * Broad match so ADMIN_HOST isolation covers marketing and APIs too.
-     * Skip Next internals and common static assets.
-     */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

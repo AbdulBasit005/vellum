@@ -58,6 +58,24 @@ export function isAdminPath(pathname: string): boolean {
 }
 
 /**
+ * On the admin host, `/` is the portal entry — rewrite to `/admin`.
+ * Returns a redirect Response, or null when no redirect is needed.
+ */
+export function adminHostRootRedirect(
+  hostHeader: string | null | undefined,
+  pathname: string,
+  requestUrl: string,
+): Response | null {
+  if (isSingleHostAdminMode()) return null;
+  if (!isAdminHostRequest(hostHeader)) return null;
+  if (pathname !== "/" && pathname !== "") return null;
+  const url = new URL(requestUrl);
+  url.pathname = "/admin";
+  url.search = "";
+  return Response.redirect(url, 307);
+}
+
+/**
  * Returns a Response when the request must be rejected for host isolation.
  * Returns null when the request may proceed.
  */
@@ -72,9 +90,11 @@ export function adminHostGateResponse(
   const onAdminHost = isAdminHostRequest(hostHeader);
   const adminPath = isAdminPath(pathname);
 
+  // Admin subdomain is admin-only. Customer marketing/app routes 404 here.
   if (onAdminHost && !adminPath) {
     return new Response("Not Found", { status: 404 });
   }
+  // Customer host must never expose the admin portal.
   if (!onAdminHost && adminPath) {
     return new Response("Not Found", { status: 404 });
   }
