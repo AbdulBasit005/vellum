@@ -13,13 +13,16 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  imageUrl     String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                    String    @id @default(cuid())
+  email                 String    @unique
+  name                  String
+  passwordHash          String
+  imageUrl              String?
+  lastActiveAt          DateTime?
+  accountStatus         String    @default("ACTIVE") // ACTIVE | SUSPENDED | DELETION_SCHEDULED
+  deletionScheduledAt   DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   memberships              Membership[]
   invitationsSent          MembershipInvitation[] @relation("MembershipInvitationInviter")
@@ -29,6 +32,7 @@ model User {
   auditLogs                AuditLog[]     @relation("AuditActor")
   signatures               Signature[]
   recordedPayments         Payment[]
+  geoSeen                  UserGeoSeen[]
 }
 
 model Organization {
@@ -59,6 +63,8 @@ model Organization {
   textureBytes                Bytes?
   textureContentType          String?
   brandColor                  String?
+  /// FULL | RESTRICTED | SUSPENDED — platform billing/access control (not org RBAC).
+  accessStatus         String   @default("FULL")
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -87,6 +93,7 @@ model Organization {
   emailMessages            EmailMessage[]
   notificationPreferences  NotificationPreference[]
   auditLogs                AuditLog[]
+  subscription             Subscription?
 }
 
 model Membership {
@@ -825,4 +832,231 @@ model AuditLog {
   @@index([organizationId, action, createdAt])
   @@index([organizationId, entityType, createdAt])
   @@index([organizationId, entityType, entityId])
+}
+
+/// Platform operator — separate from customer User / Membership.
+model PlatformAdmin {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  passwordHash        String
+  totpSecretEncrypted String
+  recoveryCodesJson   String
+  failedAttempts      Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  sessions  PlatformAdminSession[]
+  auditLogs AdminAuditLog[]
+}
+
+model PlatformAdminSession {
+  id                String    @id @default(cuid())
+  adminId           String
+  tokenHash         String    @unique
+  createdAt         DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  absoluteExpiresAt DateTime
+  revokedAt         DateTime?
+  stepUpVerifiedAt  DateTime?
+  ip                String?
+  userAgent         String?
+
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, revokedAt])
+  @@index([absoluteExpiresAt])
+}
+
+/// Append-only platform audit. UPDATE/DELETE blocked by DB trigger + app code.
+model AdminAuditLog {
+  id           String   @id @default(cuid())
+  actorAdminId String?
+  action       String
+  targetType   String
+  targetId     String
+  reason       String?
+  beforeJson   String?
+  afterJson    String?
+  occurredAt   DateTime @default(now())
+  ip           String?
+  userAgent    String?
+
+  actor PlatformAdmin? @relation(fields: [actorAdminId], references: [id], onDelete: SetNull)
+
+  @@index([occurredAt])
+  @@index([actorAdminId, occurredAt])
+  @@index([action, occurredAt])
+  @@index([targetType, targetId, occurredAt])
+}
+
+/// SaaS plan catalog (platform-owned). Entitlements are JSON keys → boolean | number.
+model Plan {
+  id               String   @id @default(cuid())
+  key              String   @unique
+  name             String
+  intervalOptions  String
+  amountMinor      Int
+  currency         String
+  active           Boolean  @default(true)
+  entitlementsJson String
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+/// One commercial subscription per organization (v1).
+model Subscription {
+  id                      String    @id @default(cuid())
+  organizationId          String    @unique
+  planId                  String
+  status                  String
+  interval                String
+  amountMinor             Int
+  currency                String
+  discountType            String?
+  discountValue           Int?
+  discountCurrency        String?
+  discountDuration        String?
+  discountRepeatingMonths Int?
+  discountEndsAt          DateTime?
+  promoCodeId             String?
+  startedAt               DateTime
+  currentPeriodStart      DateTime
+  currentPeriodEnd        DateTime
+  trialEndsAt             DateTime?
+  canceledAt              DateTime?
+  cancelAtPeriodEnd       Boolean   @default(false)
+  provider                String    @default("manual")
+  providerSubscriptionId  String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan            Plan                   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  promoCode       PromoCode?             @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  events          SubscriptionEvent[]
+  paymentAttempts BillingPaymentAttempt[]
+  promoRedemptions PromoRedemption[]
+
+  @@index([status, currentPeriodEnd])
+  @@index([planId, status])
+  @@index([provider, providerSubscriptionId])
+}
+
+model SubscriptionEvent {
+  id               String   @id @default(cuid())
+  subscriptionId   String
+  organizationId   String
+  type             String
+  fromStatus       String?
+  toStatus         String?
+  fromPlanId       String?
+  toPlanId         String?
+  mrrMinorSnapshot Int
+  currency         String
+  occurredAt       DateTime @default(now())
+  metadataJson     String?
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([occurredAt])
+  @@index([organizationId, occurredAt])
+  @@index([subscriptionId, occurredAt])
+}
+
+model PromoCode {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  type             String
+  value            Int
+  currency         String?
+  expiresAt        DateTime?
+  maxRedemptions   Int?
+  redeemedCount    Int       @default(0)
+  planKeysJson     String?
+  discountDuration String
+  repeatingMonths  Int?
+  active           Boolean   @default(true)
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  redemptions   PromoRedemption[]
+  subscriptions Subscription[]
+
+  @@index([active, deletedAt])
+}
+
+model PromoRedemption {
+  id             String   @id @default(cuid())
+  promoCodeId    String
+  organizationId String
+  subscriptionId String
+  redeemedAt     DateTime @default(now())
+  discountType   String
+  discountValue  Int
+  currency       String?
+
+  promoCode    PromoCode    @relation(fields: [promoCodeId], references: [id], onDelete: Restrict)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId])
+  @@index([promoCodeId, redeemedAt])
+  @@index([organizationId])
+}
+
+model BillingPaymentAttempt {
+  id             String    @id @default(cuid())
+  subscriptionId String
+  amountMinor    Int
+  currency       String
+  status         String
+  failureCode    String?
+  attemptedAt    DateTime  @default(now())
+  nextRetryAt    DateTime?
+  provider       String    @default("manual")
+  providerRef    String?
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, attemptedAt])
+  @@index([status, nextRetryAt])
+}
+
+model DailyMetricSnapshot {
+  id                  String   @id @default(cuid())
+  date                DateTime
+  currency            String
+  planKey             String
+  mrrMinor            Int
+  activeCount         Int
+  newMrrMinor         Int
+  expansionMrrMinor   Int
+  contractionMrrMinor Int
+  churnedMrrMinor     Int
+  userCount           Int
+  createdAt           DateTime @default(now())
+
+  @@unique([date, currency, planKey])
+  @@index([date])
+}
+
+model UserGeoSeen {
+  id          String   @id @default(cuid())
+  userId      String
+  country     String
+  region      String?
+  city        String?
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  seenCount   Int      @default(1)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, country, region, city])
+  @@index([country, seenCount])
 }

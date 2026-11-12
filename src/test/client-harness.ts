@@ -113,6 +113,17 @@ export async function createTestDb() {
 }
 
 const TRUNCATE_TABLES = [
+  "AdminAuditLog",
+  "PlatformAdminSession",
+  "PlatformAdmin",
+  "DailyMetricSnapshot",
+  "BillingPaymentAttempt",
+  "PromoRedemption",
+  "SubscriptionEvent",
+  "Subscription",
+  "PromoCode",
+  "Plan",
+  "UserGeoSeen",
   "AuditLog",
   "EmailMessage",
   "Notification",
@@ -126,6 +137,7 @@ const TRUNCATE_TABLES = [
   "SigningRequest",
   "Document",
   "Invoice",
+  "Quotation",
   "ContractVersion",
   "Contract",
   "ClientNote",

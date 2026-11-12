@@ -8,6 +8,11 @@ import { userFacingError } from "@/lib/errors";
 import { AuthorizationError } from "@/server/session";
 import { ConflictError, NotFoundError } from "@/server/errors";
 import { requirePermission } from "@/server/session";
+import {
+  assertEntitlement,
+  EntitlementDeniedError,
+  OrganizationRestrictedError,
+} from "@/server/billing/access";
 import { invoiceInputSchema } from "@/features/invoices/schema";
 import { createInvoice, issueInvoice, updateDraftInvoice, voidInvoice } from "@/features/invoices/service";
 
@@ -110,6 +115,7 @@ export async function issueInvoiceAction(invoiceId: string, _prev: FormState, fo
   void formData;
   try {
     const context = await requirePermission("invoices:write");
+    await assertEntitlement(db, context.organizationId, "invoices.issue");
     await issueInvoice(db, {
       organizationId: context.organizationId,
       organizationName: context.organizationName,
@@ -120,7 +126,13 @@ export async function issueInvoiceAction(invoiceId: string, _prev: FormState, fo
     redirect(`/invoices/${invoiceId}`);
   } catch (error) {
     if (isRedirect(error)) throw error;
-    if (error instanceof AuthorizationError) return { error: error.message };
+    if (
+      error instanceof AuthorizationError ||
+      error instanceof EntitlementDeniedError ||
+      error instanceof OrganizationRestrictedError
+    ) {
+      return { error: error.message };
+    }
     if (error instanceof ConflictError || error instanceof NotFoundError) return { error: error.message };
     return { error: userFacingError(error, "Unable to issue the invoice right now. Please try again.") };
   }

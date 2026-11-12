@@ -8,6 +8,11 @@ import { userFacingError } from "@/lib/errors";
 import { AuthorizationError } from "@/server/session";
 import { ConflictError, NotFoundError } from "@/server/errors";
 import { requirePermission } from "@/server/session";
+import {
+  assertEntitlement,
+  EntitlementDeniedError,
+  OrganizationRestrictedError,
+} from "@/server/billing/access";
 import { quotationInputSchema } from "@/features/quotations/schema";
 import {
   acceptQuotation,
@@ -141,6 +146,7 @@ export async function issueQuotationAction(
   void formData;
   try {
     const context = await requirePermission("quotations:write");
+    await assertEntitlement(db, context.organizationId, "quotations.issue");
     await issueQuotation(db, {
       organizationId: context.organizationId,
       organizationName: context.organizationName,
@@ -151,6 +157,9 @@ export async function issueQuotationAction(
     redirect(`/quotations/${quotationId}`);
   } catch (error) {
     if (isRedirect(error)) throw error;
+    if (error instanceof EntitlementDeniedError || error instanceof OrganizationRestrictedError) {
+      return { error: error.message };
+    }
     if (error instanceof AuthorizationError) return { error: error.message };
     if (error instanceof ConflictError || error instanceof NotFoundError) return { error: error.message };
     return { error: userFacingError(error, "Unable to issue the quotation right now. Please try again.") };

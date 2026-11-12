@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AccessStatusBanner } from "@/components/shell/access-status-banner";
 import { AppShell } from "@/components/shell/app-shell";
 import { HeaderNotifications } from "@/components/shell/header-notifications";
 import { NotificationsMenu } from "@/components/shell/notifications-menu";
@@ -26,6 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </Suspense>
           }
         >
+          <AccessStatusBanner accessStatus={context.accessStatus} />
           {children}
         </AppShell>
       </ConfirmProvider>

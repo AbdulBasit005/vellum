@@ -1,6 +1,7 @@
 import { assertEmailConfiguration } from "@/server/email";
 import { appOrigin } from "@/server/app-origin";
 import { log } from "@/server/log";
+import { assertAdminProductionConfig } from "@/server/admin/config";
 
 /**
  * Fail fast in production when critical deploy config is missing.
@@ -16,6 +17,7 @@ export function assertProductionConfig() {
 
   assertEmailConfiguration();
   appOrigin();
+  assertAdminProductionConfig();
 }
 
 export type EmailHealth = "ok" | "misconfigured" | "skipped";

@@ -75,6 +75,10 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
           return null;
         }
 
+        if (user.accountStatus === "SUSPENDED" || user.accountStatus === "DELETION_SCHEDULED") {
+          return null;
+        }
+
         const valid = await compare(parsed.data.password, user.passwordHash);
         if (!valid) {
           await recordSignInFailure({ email, headers: headerList });

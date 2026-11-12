@@ -13,6 +13,11 @@ import {
 } from "@/features/organization/service";
 import { requirePermission } from "@/server/session";
 import { ConflictError, NotFoundError } from "@/server/errors";
+import {
+  assertEntitlement,
+  EntitlementDeniedError,
+  OrganizationRestrictedError,
+} from "@/server/billing/access";
 
 export type OrgFormState = {
   error?: string;
@@ -74,6 +79,14 @@ export async function updateBrandingAction(
   formData: FormData,
 ): Promise<OrgFormState> {
   const context = await requirePermission("org:manage");
+  try {
+    await assertEntitlement(db, context.organizationId, "branding.custom");
+  } catch (error) {
+    if (error instanceof EntitlementDeniedError || error instanceof OrganizationRestrictedError) {
+      return { error: error.message };
+    }
+    throw error;
+  }
   const parsed = brandingSchema.safeParse({
     brandColor: formData.get("brandColor") || undefined,
   });

@@ -4,6 +4,8 @@ Multi-tenant contract, invoice, and document SaaS. The interface must feel premi
 
 This file is the operational index. Skills supply depth. Project rules enforce product constraints. When they disagree, follow the precedence below.
 
+**Module map for agents:** [docs/agent-modules.md](docs/agent-modules.md) — every feature module, server/lib layer, data model, routes, permissions, workflows, and change checklist.
+
 ## Current phase
 
 Core MVP is complete. Hardening is complete: live membership checks on APIs, rate limiting of authentication and portal-token endpoints (Redis-backed when `REDIS_URL` is set; otherwise in-memory), and PostgreSQL as the only database.
@@ -16,15 +18,21 @@ The organization **Activity / Audit Log** at `/activity` is complete. **Email + 
 
 **Employees + salary slips** is complete: org-scoped employee records, immutable salary slip snapshots (basic / allowances / deductions → gross / net), branded PDF preview and download, primary nav behind `employees:read`, audit actions, and MEMBER write access aligned with invoices.
 
-Do not start Documents, Billing, Admin, or AI until the user asks. Do not build SaaS billing yet — deploy, brand, and talk to customers first.
+**Quotations V1** is complete: letter-style org-scoped quotations (packages / services / terms), DRAFT → ISSUED (frozen client/org snapshot) → ACCEPTED / DECLINED / VOID, PDF, nav behind `quotations:read`, API + activity. **Invoice + receipt PDF redesign** is complete: Stripe-like commercial layout with highlighted bank details; void invoice confirm/action flow fixed.
 
-Core workflow is locked: Client → Contract → Template → Builder → Snapshot → PDF → Portal → Signature → Invoice → Payment ledger → Receipt. Employee → Salary slip → PDF is a parallel HR record flow (not payroll tax or bank remittance).
+**Platform admin Phase 1** is complete: separate `PlatformAdmin` auth (argon2id + TOTP), DB sessions, `AdminAuditLog`, `ADMIN_HOST` isolation in `src/proxy.ts`, fail-closed admin rate limits, ESLint/Vitest import boundary, CLI `npm run admin:create`.
+
+**Platform billing Phases 2–5** are complete (manual provider only, no Stripe): `Plan` / `Subscription` / `SubscriptionEvent` / `PromoCode` / `PromoRedemption` / `BillingPaymentAttempt` / `DailyMetricSnapshot` / `UserGeoSeen`; org `accessStatus` + user `accountStatus`; MRR/ARR (`features/admin/revenue/mrr.ts`); admin modules (users, plans, promos, revenue/charts, failed payments, audit); live entitlement enforcement via `server/billing/access` (restricted orgs keep existing portal links — decision A); Recharts on `/admin/revenue`; `npm run admin:seed-plans`.
+
+Do not start Documents, Stripe/PayPal gateways, or AI until the user asks.
+
+Core workflow is locked: Client → Contract → Template → Builder → Snapshot → PDF → Portal → Signature → Invoice → Payment ledger → Receipt. Quotation is a parallel sales document flow. Employee → Salary slip → PDF is a parallel HR record flow (not payroll tax or bank remittance).
 
 The builder consumes a specific published template version and snapshots it onto the contract. It never re-reads the live template after create. Edit draft updates the stored snapshot only. Document generation renders exclusively from the stored ContractVersion snapshot and never fetches the live template. The client portal opens an issued snapshot through a hashed, expiring invitation token. Signing records consent and evidence against that pinned snapshot and never mutates the original ContractVersion. Issued invoices store an immutable InvoiceVersion snapshot; invoice PDFs render from that snapshot only. Tax is configured on the invoice and is not a jurisdictional tax engine. Payments are a manual organization ledger: recorded amounts never charge a gateway. Invoice paid / partially paid / outstanding state is derived from the sum of recorded (non-reversed) payments, not by rewriting the issued snapshot.
 
 Notification jobs are enqueued after the business transaction commits. Email send runs asynchronously with retries and idempotency keys. Portal clients receive email only and are never treated as organization members. Do not put passwords, raw portal tokens, token hashes, or signing evidence in notification payloads or emails.
 
-Hardening priority: live membership checks on APIs (done), rate limiting authentication and portal-token endpoints (done; Redis optional), PostgreSQL as the only database (done), first-class Audit Log at `/activity` behind `audit:read` (done), Email + Notifications (done), Dashboard / Command Center (done), Backup/Recovery (done — restore verified), Settings → Team (done), Organization settings + branding + production polish (done), Employees + salary slips (done). Do not add Stripe, PayPal, bank APIs, automatic charging, subscriptions, payment webhooks, or AI until asked.
+Hardening priority: live membership checks on APIs (done), rate limiting authentication and portal-token endpoints (done; Redis optional), PostgreSQL as the only database (done), first-class Audit Log at `/activity` behind `audit:read` (done), Email + Notifications (done), Dashboard / Command Center (done), Backup/Recovery (done — restore verified), Settings → Team (done), Organization settings + branding + production polish (done), Employees + salary slips (done), Platform admin Phase 1 (done), Platform billing Phases 2–5 manual (done). Do not add Stripe, PayPal, bank APIs, automatic charging, payment webhooks, or AI until asked.
 
 PostgreSQL is required for development, tests, and production. See [docs/database.md](docs/database.md) and [docs/backup-recovery.md](docs/backup-recovery.md). Do not add SQLite as a second Prisma provider.
 

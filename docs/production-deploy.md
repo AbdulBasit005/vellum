@@ -21,10 +21,22 @@ Signed PDFs live in PostgreSQL `BYTEA` and survive without disk. Client uploads 
 | `REDIS_URL` | Redis URL (required for multi-instance rate limits) |
 | `STORAGE_ROOT` | Absolute path on a **persistent** volume |
 | `NOTIFICATIONS_CRON_SECRET` | Bearer secret for the notification cron |
+| `ADMIN_HOST` | Admin hostname. Prefer `admin.example.com`. On single-domain Vercel, set to the same host as `APP_ORIGIN` (isolation auto-skips). |
+| `ADMIN_SESSION_SECRET` | ≥ 32 characters; seals admin session cookies |
+| `ADMIN_TOTP_ENCRYPTION_KEY` | ≥ 32 characters (or 64 hex); encrypts admin TOTP secrets |
+| `ADMIN_SINGLE_HOST` | Optional `true` to force app+admin on one host |
 
-Optional ops: `BACKUP_DIR`, `BACKUP_RETENTION_DAYS`, `BACKUP_RESTORE_URL`, `BACKUP_ENCRYPTION_KEY`.
+Optional admin: `ADMIN_ALLOWED_IPS` (comma-separated). Optional ops: `BACKUP_DIR`, `BACKUP_RETENTION_DAYS`, `BACKUP_RESTORE_URL`, `BACKUP_ENCRYPTION_KEY`.
 
-On boot, `src/instrumentation.ts` calls `assertProductionConfig()` and refuses to start if `AUTH_SECRET`, email, or `APP_ORIGIN` are invalid in production.
+Admin UI path: `https://<ADMIN_HOST>/admin/sign-in` (create operators with `npm run admin:create`).
+
+On boot, `src/instrumentation.ts` calls `assertProductionConfig()` and refuses to start if `AUTH_SECRET`, email, or `APP_ORIGIN` are invalid in production. When `ADMIN_HOST` is set, admin session/TOTP secrets are also required.
+
+Create platform admins only via CLI (no public sign-up):
+
+```bash
+npm run admin:create -- --email you@example.com
+```
 
 ## Deploy steps
 

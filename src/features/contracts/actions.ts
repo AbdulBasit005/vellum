@@ -8,6 +8,11 @@ import { userFacingError } from "@/lib/errors";
 import { AuthorizationError } from "@/server/session";
 import { ConflictError, NotFoundError } from "@/server/errors";
 import { requirePermission } from "@/server/session";
+import {
+  assertEntitlement,
+  EntitlementDeniedError,
+  OrganizationRestrictedError,
+} from "@/server/billing/access";
 import { contractInputSchema, customClausesInputSchema } from "@/features/contracts/schema";
 import { parseBuilderSnapshot } from "@/features/contracts/builder";
 import {
@@ -218,7 +223,30 @@ export async function issueContractAction(
 ): Promise<FormState> {
   void prev;
   void formData;
-  return runLifecycleAction(contractId, issueContract, "Unable to issue the contract right now. Please try again.");
+  try {
+    const context = await requirePermission("contracts:write");
+    await assertEntitlement(db, context.organizationId, "contracts.issue");
+    await issueContract(db, {
+      organizationId: context.organizationId,
+      actorUserId: context.userId,
+      contractId,
+    });
+    revalidateWorkspace([`/contracts/${contractId}`, "/contracts"]);
+    return {};
+  } catch (error) {
+    if (
+      error instanceof AuthorizationError ||
+      error instanceof EntitlementDeniedError ||
+      error instanceof OrganizationRestrictedError ||
+      error instanceof NotFoundError ||
+      error instanceof ConflictError
+    ) {
+      return { error: error.message };
+    }
+    return {
+      error: userFacingError(error, "Unable to issue the contract right now. Please try again."),
+    };
+  }
 }
 
 export async function reviseContractAction(
