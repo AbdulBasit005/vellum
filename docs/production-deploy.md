@@ -21,10 +21,10 @@ Signed PDFs live in PostgreSQL `BYTEA` and survive without disk. Client uploads 
 | `REDIS_URL` | Redis URL (required for multi-instance rate limits) |
 | `STORAGE_ROOT` | Absolute path on a **persistent** volume |
 | `NOTIFICATIONS_CRON_SECRET` | Bearer secret for the notification cron |
-| `ADMIN_HOST` | Admin hostname. Prefer `admin.example.com`. On single-domain Vercel, set to the same host as `APP_ORIGIN` (isolation auto-skips). |
+| `ADMIN_HOST` | Dedicated admin hostname (e.g. `admin.nexelix.co`). Customer app stays on `APP_ORIGIN`. |
 | `ADMIN_SESSION_SECRET` | ≥ 32 characters; seals admin session cookies |
 | `ADMIN_TOTP_ENCRYPTION_KEY` | ≥ 32 characters (or 64 hex); encrypts admin TOTP secrets |
-| `ADMIN_SINGLE_HOST` | Optional `true` to force app+admin on one host |
+| `ADMIN_SINGLE_HOST` | Optional `true` only for one-domain bootstrap; omit for subdomain isolation |
 
 Optional admin: `ADMIN_ALLOWED_IPS` (comma-separated). Optional ops: `BACKUP_DIR`, `BACKUP_RETENTION_DAYS`, `BACKUP_RESTORE_URL`, `BACKUP_ENCRYPTION_KEY`.
 
