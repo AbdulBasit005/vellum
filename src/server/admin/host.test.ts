@@ -52,10 +52,11 @@ describe("admin host isolation", () => {
     process.env.ADMIN_HOST = "admin.nexelix.co";
     delete process.env.ADMIN_SINGLE_HOST;
     delete process.env.APP_ORIGIN;
+    // Even if requestUrl claims the customer origin, Location must stay on ADMIN_HOST.
     const redirect = adminHostRootRedirect(
       "admin.nexelix.co",
       "/",
-      "https://admin.nexelix.co/",
+      "https://vellum.nexelix.co/",
     );
     expect(redirect?.status).toBe(307);
     expect(redirect?.headers.get("location")).toBe("https://admin.nexelix.co/admin");

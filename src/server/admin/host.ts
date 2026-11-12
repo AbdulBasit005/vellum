@@ -58,21 +58,22 @@ export function isAdminPath(pathname: string): boolean {
 }
 
 /**
- * On the admin host, `/` is the portal entry — rewrite to `/admin`.
- * Returns a redirect Response, or null when no redirect is needed.
+ * On the admin host, `/` is the portal entry — redirect to `/admin`.
+ * Build the Location from the Host header — never from AUTH_URL / req.url
+ * (NextAuth may rewrite those to APP_ORIGIN).
  */
 export function adminHostRootRedirect(
   hostHeader: string | null | undefined,
   pathname: string,
-  requestUrl: string,
+  _requestUrl?: string,
 ): Response | null {
+  void _requestUrl;
   if (isSingleHostAdminMode()) return null;
   if (!isAdminHostRequest(hostHeader)) return null;
   if (pathname !== "/" && pathname !== "") return null;
-  const url = new URL(requestUrl);
-  url.pathname = "/admin";
-  url.search = "";
-  return Response.redirect(url, 307);
+  const host = normalizeHostHeader(hostHeader);
+  if (!host) return null;
+  return Response.redirect(`https://${host}/admin`, 307);
 }
 
 /**
